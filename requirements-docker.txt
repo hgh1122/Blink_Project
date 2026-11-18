@@ -1,0 +1,9 @@
+# 리눅스 서버(Docker) 전용: CNN 학습·평가용, 화면 없음 → headless OpenCV
+# Windows 웹캠 실행용은 requirements.txt 사용
+tensorflow[and-cuda]==2.21.0
+# OpenCV는 Dockerfile에서 contrib-headless 5.0.0.93 하나만 남기도록 따로 설치
+numpy
+matplotlib
+pandas
+scikit-learn
+mediapipe

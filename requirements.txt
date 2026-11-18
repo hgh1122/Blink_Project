@@ -1,0 +1,7 @@
+# 0단계 환경 확인 후 실제 버전으로 고정할 것 (예: opencv-python==버전)
+opencv-python
+numpy
+matplotlib
+# 경로 결정 후 필요하면 추가
+# mediapipe
+# tensorflow

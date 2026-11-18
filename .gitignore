@@ -1,0 +1,11 @@
+# 공개 데이터셋 원본은 제출·저장소에 포함하지 않음
+data/*
+!data/.gitkeep
+# 교재·안내문은 개인 참고용 (공유 저장소에 올리지 않음)
+docs/ref/
+# 파이썬 부산물
+__pycache__/
+*.pyc
+.venv/
+# 개인 설정
+.claude/settings.local.json
