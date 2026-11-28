@@ -125,7 +125,7 @@ python -c "import sys, cv2 as cv, numpy as np, mediapipe as mp; print(sys.versio
 ```powershell
 curl.exe -L -o models\face_landmarker.task https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
 ```
-(약 3.7MB. 제출물에 포함해 데이터 없이도 시연되게 할 것이므로 커밋 대상)
+(저장소에 이미 커밋돼 있음: 3,758,596 bytes. **파일이 없거나 크기가 다를 때만** 위 명령으로 다시 받는다)
 
 로드 테스트 — 서버에서 이 코드 그대로 통과 확인함. 빈 이미지라 `faces: 0`이 정상. 저장소에 남기지 않는다(임시 파일로 실행 후 삭제):
 ```python
