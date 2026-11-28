@@ -41,11 +41,17 @@
 
 ## 4. 개발 환경
 
-- OS: Windows (웹캠 실행·시연은 Windows에서 한다)
-- 리눅스 서버: 프로젝트 보관과 CNN 학습용. 서버에는 웹캠과 화면이 없으므로 `cv.imshow`·`VideoCapture(0)`가 들어간 코드는 서버에서 실행하지 않는다. 학습·평가 스크립트는 화면 없이 돌아가도록 결과를 파일로 저장한다.
-- 작업 루트: `C:\Users\HGH\Documents\cv_ghhan`
-- 이 프로젝트 폴더(제안): `C:\Users\HGH\Documents\cv_ghhan\blink_project`
-- 가상환경: `final_turm_test\.venv` (Python 3.14, TensorFlow 2.22rc0, Keras 3)
+- **실제 작업 방식 (2026-11-28 확정):**
+  - **1단계 개발·시연·최종 실행 확인은 Windows PC**에서 한다 (`--show`로 바로 확인). 셋업 절차: `docs/windows_setup_guide.md`
+  - 원본 Git 저장소는 학교 리눅스 서버(`TASMAN`) `/home/ghhan/Blink_project/blink_project`. Windows는 이를 clone해 `git pull`/`git push`로 동기화 (서버에 `receive.denyCurrentBranch=updateInstead` 설정됨)
+  - 서버 Docker 컨테이너 `blink-dev`(백그라운드 상시 실행)는 2단계 CNN 학습·공개 데이터 평가용. 실행: `docker compose exec blink ...`
+    - Python 3.12, OpenCV 5.0.0 contrib headless, TF 2.21 + Keras 3 (RTX 5090 ×2), MediaPipe 1.2.3
+  - MediaPipe 1.2.3에는 `mp.solutions`가 없다 → `mediapipe.tasks.python.vision.FaceLandmarker` + `models/face_landmarker.task` 사용
+  - 웹캠은 OpenCV 5.0 `CAP_DSHOW`로 안 열림(보류 중). 당분간 휴대폰 녹화 영상(`samples/`)으로 개발
+  - `main.py`는 `--source 0`(웹캠) / `--source 영상경로`(파일), `--show`(화면), `--save`(결과 영상) 를 받는다.
+- 서버에는 웹캠과 화면이 없으므로 `cv.imshow`·`VideoCapture(0)`는 서버에서 실행하지 않는다.
+- 웹캠 PC 작업 루트: `C:\Users\HGH\Documents\cv_ghhan` (서버 저장소를 clone해서 사용, 한글 경로 금지)
+- 웹캠 PC 기존 가상환경: `final_turm_test\.venv` (Python 3.14, TensorFlow 2.22rc0, Keras 3) → 서버와 맞추려면 3.12 가상환경 권장
 - 라이브러리: OpenCV(`cv2`, **5.0 기준**), numpy, matplotlib
 - OpenCV 5.0에서 함수가 없거나 위치·반환 모양이 다르면 반드시 사용자에게 알린다.
 - Python 3.14와 TF rc 버전은 다른 PC에서 재현이 안 될 수 있다. 제출 전에 3.11/3.12 환경에서도 실행 확인을 권한다.

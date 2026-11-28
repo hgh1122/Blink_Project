@@ -10,7 +10,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 # OpenCV/MediaPipe 런타임 의존 라이브러리 + 동영상 처리용 ffmpeg
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        libgl1 libglib2.0-0 libgomp1 ffmpeg git \
+        libgl1 libegl1 libgles2 libglib2.0-0 libgomp1 ffmpeg git \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /workspace
