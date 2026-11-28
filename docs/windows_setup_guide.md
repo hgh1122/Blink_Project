@@ -44,10 +44,10 @@ Windows PC  ← 1단계 개발·실행·시연은 전부 여기서 (화면·웹�
 | OpenCV | **5.0.0** (`opencv-contrib-python==5.0.0.93`) |
 | MediaPipe | **1.2.3** — `mp.solutions` **없음**, Tasks API(`FaceLandmarker`) 사용 |
 
-### 서버 저장소
-- `ssh://ghhan@<서버주소>/home/ghhan/Blink_project/blink_project`, 브랜치 `main`
-- Windows에서 push 가능하도록 설정돼 있음 (`receive.denyCurrentBranch=updateInstead`)
-- `<서버주소>`는 사용자에게 묻는다.
+### 저장소
+- **원본은 GitHub: `git@github.com:hgh1122/Blink_Project.git`** (private, 브랜치 `main`). 학교 서버도 여기에 push/pull 한다.
+- 저장소에 이미 `main.py`(1차), `requirements.txt`, `.gitignore`, `models/face_landmarker.task`, `docs/plan.md`가 들어 있다.
+- **개발 진행 상황과 결정 사항은 `docs/plan.md`**에 있다. 셋업 후 개발은 그 문서를 기준으로 이어 간다.
 
 ---
 
@@ -64,30 +64,26 @@ Windows PC  ← 1단계 개발·실행·시연은 전부 여기서 (화면·웹�
 
 ## 5. 절차
 
-### 5-1. 작업 폴더와 Git
+### 5-1. 작업 폴더와 Git (GitHub에서 clone)
 
-먼저 서버 SSH 접속이 되는지 확인한다:
+Windows에 GitHub 인증이 있는지 확인한다:
 ```powershell
-ssh ghhan@<서버주소> "cd /home/ghhan/Blink_project/blink_project && git log --oneline -3 && git status --short"
+git ls-remote git@github.com:hgh1122/Blink_Project.git
 ```
+- 실패(`Permission denied (publickey)`)하면 둘 중 하나로 인증을 만든다 (사용자에게 어느 쪽인지 묻는다):
+  - SSH: `ssh-keygen -t ed25519 -C "windows-blink"` → `type $env:USERPROFILE\.ssh\id_ed25519.pub` 출력을 사용자가 GitHub → Settings → SSH and GPG keys에 등록
+  - HTTPS: `git clone https://github.com/hgh1122/Blink_Project.git` → Git Credential Manager가 브라우저 로그인 창을 띄움
 
-**A. SSH가 되면 (권장): 서버 저장소를 clone**
-- `git status --short`에 변경 파일이 보이면, 먼저 사용자에게 **서버에서 커밋**하라고 안내한다 (커밋 안 된 변경은 clone에 안 따라오고, 나중에 push도 거부된다).
-- 기존 폴더는 지우지 말고 이름만 바꿔 보관한다 (사용자 확인 후):
-  ```powershell
-  cd C:\Users\HGH\Documents\cv_ghhan
-  Rename-Item Blink_Project Blink_Project_old
-  git clone ssh://ghhan@<서버주소>/home/ghhan/Blink_project/blink_project Blink_Project
-  cd Blink_Project
-  ```
+기존 폴더는 지우지 말고 이름만 바꿔 보관한 뒤 clone한다 (사용자 확인 후):
+```powershell
+cd C:\Users\HGH\Documents\cv_ghhan
+Rename-Item Blink_Project Blink_Project_old
+git clone git@github.com:hgh1122/Blink_Project.git Blink_Project
+cd Blink_Project
+```
+- 기존 `Blink_Project_old\.venv`는 Python 3.14라 재사용하지 않는다.
 - `Blink_Project_old`에서 옮길 파일(`check_env.py`, 영상 등)이 있는지 사용자에게 묻는다.
-
-**B. SSH가 안 되면: 로컬 Git으로 시작** (서버 연결은 2단계에 한다)
-```powershell
-cd C:\Users\HGH\Documents\cv_ghhan\Blink_Project
-git init -b main
-```
-- 이 경우 아래 부록의 `requirements.txt`, `.gitignore`, `main.py`가 없거나 내용이 다르면 부록대로 만든다 (기존 파일이 있으면 덮어쓰기 전에 사용자 확인).
+- 부록의 `requirements.txt`, `.gitignore`, `main.py`는 저장소에 이미 있으므로 **clone한 파일을 그대로 쓴다** (부록은 참고용).
 
 공통:
 - `git config --global user.name` / `user.email`이 비어 있으면 사용자가 직접 입력하게 한다 (임의로 채우지 않는다).
@@ -108,7 +104,6 @@ python --version                   # 반드시 3.12.x 확인 후 진행
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
-- (B안 등으로) 기존 `.venv`가 3.14이면 사용자 확인 후 `Remove-Item -Recurse -Force .venv` 하고 다시 만든다.
 - 설치 실패 시 `pip index versions mediapipe`로 Windows/3.12 배포 버전을 확인하고, 버전을 바꿔야 하면 **사용자에게 알린 뒤** 바꾼다.
 
 ### 5-3. 버전 확인
@@ -155,7 +150,7 @@ with vision.FaceLandmarker.create_from_options(opts) as lm:
 - `samples\`에 영상이 없으면 사용자에게 요청한다:
   휴대폰 셀카, 화면 볼 때처럼 정면 50~60cm, 30초~1분, 720p/30fps,
   **촬영하면서 깜빡인 횟수를 직접 세서 기록**, 파일명 영문 `blink_test01.mp4` (아이폰 `.mov`도 가능)
-- `main.py`가 없으면 부록 C를 사용자에게 보여 주고 저장하게 한다 (학생이 설명할 코드이므로 블록별 역할을 짧게 설명).
+- `main.py`는 저장소에 있다. 학생이 설명할 코드이므로 블록별 역할을 짧게 설명한다.
 
 ```powershell
 python main.py --source samples\blink_test01.mp4 --show
@@ -174,7 +169,7 @@ python main.py --source samples\blink_test01.mp4 --save outputs\test01.mp4
 git add .
 git status          # outputs/, data/, .venv/ 가 안 올라가는지 확인
 git commit -m "Windows 개발 환경 셋업"
-git push            # A안일 때만
+git push
 ```
 - 영상은 짧은 시연용만 커밋한다. 용량이 크면(수십 MB 이상) 사용자와 상의.
 
@@ -197,7 +192,7 @@ git push            # A안일 때만
 
 ```
 [셋업 결과]
-- 작업 폴더: ... / Git: A안(서버 연결) 또는 B안(로컬)
+- 작업 폴더: ... / Git: GitHub clone·push 성공 여부, 인증 방식(SSH/HTTPS)
 - Python=..., OpenCV=..., mediapipe=..., numpy=...
 - FaceLandmarker 로드: OK / 실패(오류)
 - 영상 실행: 기록 fps=..., 처리 FPS=..., 회전 문제 유무
@@ -206,7 +201,8 @@ git push            # A안일 때만
 - 막혔던 문제(devlog 후보): ...
 - 다음 단계: 1단계-2 얼굴 → 눈 랜드마크 (src/face_eye.py)
 ```
-사용자는 이 보고를 서버 세션에 가져가 다음 단계를 진행할 수 있다.
+셋업이 끝나면 `docs/plan.md`의 "Windows 셋업은 아직 안 함" 문구를 갱신하고 커밋·push한다.
+그다음 개발은 `docs/plan.md`의 "다음 작업"부터 CV Tutor 방식으로 이어 간다 (셋업 세션의 "구현하지 않는다" 규칙은 셋업이 끝나면 해제).
 
 ---
 
