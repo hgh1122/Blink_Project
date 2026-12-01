@@ -2,7 +2,7 @@
 
 > **어느 세션이든 작업 시작 전에 이 파일을 끝까지 읽는다.** 결정이 생기거나 진행 상태가 바뀌면 이 파일을 갱신한다 (커밋·push는 사용자가 한다).
 > 이 문서는 대화 내용을 대신한다. 새 세션은 이전 대화를 볼 수 없으므로, 여기 없는 결정은 "아직 안 정함"으로 본다.
-> 최종 갱신: 2026-11-29 (Windows PC 세션)
+> 최종 갱신: 2026-12-01 (Windows PC 세션)
 
 ---
 
@@ -27,6 +27,7 @@
 - 코드 제시 → 사용자 타이핑·실행 → 사용자가 출력/오류 붙임 → Claude 리뷰 (틀린 곳은 고친 **전체 코드** + 무엇이 왜 틀렸는지) → 커밋 권유 → 다음 단계
 - Claude는 검증용으로 **읽기 전용 확인·화면 없는 실행**(`python main.py --fps 25` 등)은 직접 해도 된다. 사용자 파일을 Read로 확인하고 리뷰하는 것도 OK.
 - 문서(`docs/`)·발표용 그림(`docs/figures/`)·환경 셋업은 사용자 확인 후 Claude가 해도 된다. **커밋·push는 사용자가 한다.**
+- **`docs/results.md`·`docs/devlog.md`는 Claude가 작성·갱신한다** (사용자 요청, 2026-12-01). 단계가 끝나면 측정값·분석·해결 과정을 Claude가 바로 기록하고, 사용자는 확인 후 커밋한다. 결정이나 진행 상태가 바뀌면 이 파일(`plan.md`)도 같이 갱신한다.
 - 사용자가 "시험 중"이라고 하면 구현·정답 코드를 주지 않는다.
 
 ### 0-4. 단계가 끝날 때마다 Claude가 챙길 것 (발표 자료)
@@ -101,7 +102,7 @@ main.py    face_eye.py       openness.py      blink.py         blink.py       ui
 | 0 | `main.py` | 입력 열기, 루프에서 ①~⑤ 호출, FPS, 인자 | 파일·웹캠 → 프레임 | 2장 | ✅ 3단계 (아래 3-1) |
 | ① | `src/face_eye.py` | MediaPipe FaceLandmarker로 눈 6점×2 + 블렌드셰이프 | 프레임(BGR) → 눈 좌표 | 10.3 | ✅ |
 | ② | `src/openness.py` | EAR 계산 (2단계에 CNN 방식 추가) | 눈 좌표 → 숫자 | 기하 / 7~8장 | ✅ (규칙 방식) |
-| ③ | `src/blink.py` | 기준값 보정, 상태 머신, 불완전 판정 | EAR 시계열 → 깜빡임 이벤트 | 10장(시간 축) | ⏳ **다음 작업** |
+| ③ | `src/blink.py` | 기준값 보정, 상태 머신, 불완전 판정 | EAR 시계열 → 깜빡임 이벤트 | 10장(시간 축) | ✅ 상태 머신 (불완전 판정 D3 남음) |
 | ④ | `src/blink.py` | 최근 N분 분당 횟수·불완전 비율, 알림 | 이벤트 → 통계 | 6장 | ⬜ |
 | ⑤ | `src/ui.py` | 실시간 EAR 그래프, 수치, 알림 문구 | 값 → 화면 | 2장 | ⬜ |
 | + | `eval/`, `train/` | 정답 라벨과 비교, CNN 학습, 방법 비교 | 데이터셋 → 결과표 | 8장 | ⬜ |
@@ -118,6 +119,9 @@ main.py    face_eye.py       openness.py      blink.py         blink.py       ui
   - 6점 인덱스 (p1 눈꼬리, p2·p3 위, p4 반대쪽 눈꼬리, p5·p6 아래): right `[33,160,158,133,153,144]`, left `[362,385,387,263,373,380]` — 그림으로 순서 확인함 (`docs/figures/face_eye_points.png`). 두 눈은 거울 대칭(right는 p1이 바깥, left는 p1이 안쪽), p2–p6·p3–p5가 위아래로 마주봄
   - 단독 테스트: 첫 프레임 두 눈 영역 4배 확대 + 점 번호 → `outputs/face_eye_test.png`
 - `src/openness.py`: `ear(eye)` → float, `openness(eyes)` → `(ear_r, ear_l, 평균)`. 단독 테스트에 평균 검증 줄 있음
+- `src/blink.py`: `BlinkDetector(fps, base_sec=10, warmup_sec=3, k_close=0.75, k_open=0.85, max_close_sec=0.5)` (기본값은 아직 v1), `.update(n, ear)` → 깜빡임이 끝난 프레임이면 `{start, end, min_ear, base, ratio}` dict, 아니면 `None`. 상태 OPEN/CLOSED/WAIT, `events`, `n_long`(길어서 버림), `n_lost`(얼굴 놓쳐 취소). 단독 테스트 `python -m src.blink`
+- `eval/eval_dataset.py`: `load_tag`, `compute_ears`(EAR 캐시 `outputs/ear_cache/<영상>.npy`, `face_eye`·`openness` 고치면 `--recompute`), `detect_blinks`, `match_events`(구간 겹침 1:1). `python -m eval.eval_dataset [--video] [--fps] [--k_close] [--k_open] [--max_close]`
+- `eval/sweep.py`: k_open × max_close 25조합 → 표·CSV·그림. `eval/eval_eyeblink8.py`: 8개 영상 v1/v2 비교 (영상별 fps는 `.txt`, 라벨 범위 밖 검출 제외)
 - 아직 사용 안 하는 인자: `--save` (결과 영상 저장, CLAUDE.md 요구사항 — 나중에 추가)
 
 ## 4. 결정 사항
@@ -126,7 +130,7 @@ main.py    face_eye.py       openness.py      blink.py         blink.py       ui
 |---|---|---|---|
 | D0 | 얼굴·눈 위치 | ✅ | MediaPipe FaceLandmarker (Tasks API) |
 | D1 | 개방도 숫자 | ✅ | 1단계 EAR 직접 계산 (두 눈 평균). 2단계 눈 영역 CNN 추가 비교. 블렌드셰이프는 **비교용 기준선**만 |
-| D2 | 깜빡임 1회 판정 | ⏳ **다음에 사용자와 정함** | 아래 4-1 |
+| D2 | 깜빡임 1회 판정 | 🟡 **v2 후보, 사용자 확정 대기** | 기준값 = 최근 10초 EAR 중앙값(처음 3초 판정 보류), 닫힘 < 0.75×기준, 복귀 > **0.80**×기준, 최대 닫힘 **0.7초**, 닫힘 중 얼굴 놓치면 취소. v1(0.85 / 0.5초) 대비 Talking Face R 0.852→0.902, Eyeblink8 F1 0.852→0.910 (`results.md` 1-1·1-2). 1~2초 긴 감음은 목적상 깜빡임에서 제외 |
 | D3 | 불완전 깜빡임 기준 | ⬜ | "깜빡임 중 EAR 최솟값 ≥ 기준값의 X%면 불완전". X는 사용자와 상의 후 `results.md`에 기록 |
 | D4 | 알림 조건 | ⬜ | 예: 최근 5분 분당 N회 이하 또는 불완전 비율 Y% 이상. **진단 표현 금지** |
 | D5 | 화면 구성 | ⬜ | OpenCV 창 vs PyQt(6장) |
@@ -145,9 +149,9 @@ main.py    face_eye.py       openness.py      blink.py         blink.py       ui
 
 | 순서 | 작업 | 내용 | 이때 남길 발표 자료 |
 |---|---|---|---|
-| **1 (다음)** | `src/blink.py` 상태 머신 | D2를 사용자와 정하고 구현. 깜빡임 이벤트(시작·끝 프레임, 최소 EAR, 깊이=최소/기준값) 리스트 | 상태 머신 그림(열림→닫힘→열림), 임계값 근거 |
-| 2 | `eval/` 정답 비교 | `.tag`에서 깜빡임 구간 읽기 → 검출 이벤트와 구간 겹침으로 매칭 → 정밀도·재현율. Talking Face(61) 먼저, Eyeblink8(408) | **EAR 그래프 + 정답 구간(빨간 띠) 겹친 그림** (가장 효과 큰 그림), 결과표 |
-| 3 | 임계값 스윕 | k_close 바꿔 가며 정밀도·재현율 곡선 | "왜 기준값의 X%인가" 근거 그래프 |
+| 1 ✅ | `src/blink.py` 상태 머신 | D2를 사용자와 정하고 구현. 깜빡임 이벤트(시작·끝 프레임, 최소 EAR, 깊이=최소/기준값) 리스트 | 상태 머신 그림(열림→닫힘→열림), 임계값 근거 |
+| 2 ✅ | `eval/` 정답 비교 | `.tag`에서 깜빡임 구간 읽기 → 검출 이벤트와 구간 겹침으로 매칭 → 정밀도·재현율. Talking Face(61) 먼저, Eyeblink8(408) | **EAR 그래프 + 정답 구간(빨간 띠) 겹친 그림** (가장 효과 큰 그림), 결과표 |
+| 3 ✅ | 임계값 스윕 | k_open·최대 닫힘 시간 25조합 (k_close는 Eyeblink8 참고 실험만). 원래 계획: k_close 바꿔 가며 정밀도·재현율 곡선 | "왜 기준값의 X%인가" 근거 그래프 |
 | 4 | EAR 갤러리 (`eval/ear_gallery.py`) | 구간별 가장 가까운 프레임의 눈 crop을 가로로 이어 붙임 | "EAR 0.2는 이 정도 감은 눈" 그림 |
 | 5 | `main.py` 연결 | 분당 횟수, 최근 N분 통계, 알림 문구, `--save` | 시연 화면 캡처 |
 | 6 | `src/ui.py` | 실시간 EAR 그래프(최근 몇 초), 알림 | 시연 영상 |
@@ -155,8 +159,10 @@ main.py    face_eye.py       openness.py      blink.py         blink.py       ui
 | 8 | 내 영상 | 휴대폰/웹캠 1분 녹화 + 직접 센 횟수 → 1단계 완료 기준 | 공개 데이터 vs 내 영상 표 |
 | 9 (2단계) | CNN, 비교 실험 | `train/`, 규칙 vs CNN vs 블렌드셰이프, fps별 검출률(프레임 건너뛰기) | 비교표, 처리 시간 분해(읽기/MediaPipe/EAR/그리기 ms) |
 
+- **다음 (2026-12-01 기준):** ① D2 v2 확정 → `src/blink.py`·`eval/eval_dataset.py` 기본값을 v2로 변경 ② 방향 선택 — **B. 1단계 마무리(5·6번: `main.py` 연결, `ui.py`, 웹캠 확인)를 먼저 하는 것을 추천**, 시간이 남으면 A. 오검출 줄이기(Eyeblink8 잘못 잡음 28건 = 얕은 EAR 하락 → 닫히는 속도·고개 숙임 각도 입력 추가, 교수님 제안 "입력 매개변수 늘리기"와 연결)
+- 교수님 제안 (2026-12-01): 입력 매개변수 늘리기, "VCA 같은 성분 검사 모듈" → PCA(교재 9.6 고유 얼굴)로 이해하고 검토 중 (사용자가 교수님께 확인 예정). 후보: 눈 윤곽 점 전체에 PCA → "데이터가 찾은 개방도"를 EAR·블렌드셰이프와 같은 평가 스크립트로 비교 (2단계, CNN 대신 또는 추가)
 - EAR 원 논문(Soukupová & Čech 2016)이 Talking Face·Eyeblink8로 결과를 보고함 → `results.md` 4절에 같은 데이터 비교 (수치는 논문에서 확인 후 기입, 추측 금지)
-- 이미 확보한 자료: `docs/figures/` (버그 전후 EAR 그래프, 눈 6점 그림), `docs/devlog.md` (9건, ★ 우선순위), `docs/results.md` 0절 (처리 속도 178~191 FPS, 검출 실패 0/5000 등)
+- 이미 확보한 자료: `docs/figures/` (버그 전후 EAR 그래프, 눈 6점 그림, 검출 구간, 정답 vs 검출, 스윕, Eyeblink8 v1/v2), `docs/devlog.md` (★ 우선순위), `docs/results.md` 0~1절 (처리 속도, 정답 매칭, 스윕, Eyeblink8 검증)
 
 ## 6. 새 세션에서 Claude에게 보낼 첫 메시지 (예시)
 
@@ -166,7 +172,7 @@ CLAUDE.md, docs/plan.md(특히 0장 진행 방식), docs/devlog.md, docs/results
 1) 현재 상태와 다음 할 일을 5줄로 요약하고
 2) data/ 가 없으면 plan.md 2-1, 2-2 대로 셋업을 한 단계씩 진행해줘 (명령 전에 무엇을 왜 하는지 설명).
 코드는 0장 규칙대로 전체 파일을 채팅으로 보여 주고 내가 손코딩할게. 커밋·push는 내가 해.
-그다음 plan.md 5장의 다음 작업(src/blink.py)으로 넘어가자.
+그다음 plan.md 5장의 "다음" 항목으로 넘어가자.
 ```
 
 ## 7. 막혔던 문제
@@ -179,3 +185,5 @@ CLAUDE.md, docs/plan.md(특히 0장 진행 방식), docs/devlog.md, docs/results
 - 2026-11-28: GitHub 연결, Windows 셋업 지시서, 모듈 구성·D1 확정, 이 문서 작성, `main.py` 1차·얼굴 랜드마크 모델 커밋
 - 2026-11-28 (Windows): Windows 셋업 완료(uv, Python 3.12.16), 진행 방식 확정(손코딩), `main.py` 사용자가 1단계부터 다시 작성, Talking Face·Eyeblink8 다운로드
 - 2026-11-29 (Windows): `face_eye.py`·`openness.py` 완료, `main.py` 3단계(EAR 표시·일시정지·`--fps`·`--plot`), openness 평균식 버그 수정, devlog·results·figures 정리, 진행 방식에 "항상 전체 파일" 추가, 이 문서 전면 개정
+- 2026-11-30 (Windows): `src/blink.py` 상태 머신(v1) 손코딩·오타 3건 수정, `eval/eval_dataset.py` 정답 매칭(Talking Face P 1.000 R 0.852), `eval/sweep.py` 25조합 스윕(히스테리시스 효과 FP 0→10 확인, v2 후보), 손코딩 범위를 핵심 로직으로 조정(0-1)
+- 2026-12-01 (Windows): `eval/eval_eyeblink8.py` Eyeblink8 검증(v1 F1 0.852 → v2 0.910, 잘못 잡음 11 → 28 = 얕은 EAR 하락), 교수님 제안(입력 매개변수·성분 분석) 기록, results·devlog를 Claude가 작성하기로 함(0-3)
