@@ -1,0 +1,7 @@
+# 웹캠 PC(Windows)용 — Python 3.12 권장 (서버 Docker와 같은 버전)
+# 서버 Docker용은 requirements-docker.txt
+opencv-contrib-python==5.0.0.93   # 서버와 같은 OpenCV 5.0, imshow 가능한 GUI 버전
+mediapipe==1.2.3
+numpy
+matplotlib
+# 2단계(CNN 추론)에서 추가: tensorflow

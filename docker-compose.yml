@@ -1,0 +1,24 @@
+services:
+  blink:
+    build:
+      context: .
+      args:
+        UID: ${UID:-1000}
+        GID: ${GID:-1000}
+    image: blink-project:latest
+    container_name: blink-dev
+    working_dir: /workspace
+    volumes:
+      - ./:/workspace          # 프로젝트 전체 (코드, data/, models/, samples/, docs/)
+    shm_size: "8gb"            # tf.data 병렬 로딩용
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    stdin_open: true
+    tty: true
+    command: ["sleep", "infinity"]   # 컨테이너를 계속 살려 둠 (터미널 종료와 무관)
+    restart: unless-stopped          # 서버 재부팅·Docker 재시작 후에도 자동 실행

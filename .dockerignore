@@ -1,0 +1,9 @@
+data/
+docs/ref/
+models/
+samples/
+.venv/
+__pycache__/
+*.pyc
+.git/
+.claude/
