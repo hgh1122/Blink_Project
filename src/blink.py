@@ -27,7 +27,6 @@ class BlinkDetector:
         self.n_long = 0                             # 너무 길어서 버린 횟수
         self.n_lost = 0                             # 닫힘 중 얼굴을 놓쳐 취소한 횟수
 
-    # ✍✍✍ 손코딩 구간 시작 ✍✍✍
     def update(self, n, ear):
         """n: 프레임 번호(0부터), ear: float 또는 nan
         → 이번 프레임에 깜빡임이 끝났으면 이벤트 dict, 아니면 None"""
@@ -69,7 +68,6 @@ class BlinkDetector:
             if ear > open_th:
                 self.state = "OPEN"
         return None
-    # ✍✍✍ 손코딩 구간 끝 ✍✍✍
 
 
 # ---------- 블록 3: 단독 테스트 (프로젝트 폴더에서 python -m src.blink) ----------
