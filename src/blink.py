@@ -12,20 +12,28 @@ class BlinkDetector:
     """
 
     def __init__(self, fps, base_sec=10.0, warmup_sec=3.0,
-                 k_close=0.75, k_open=0.85, max_close_sec=0.5):
+                 k_close=0.75, k_open=0.85, max_close_sec=0.5,
+                 min_speed=None, fixed_base=None):         # ★ 옵션 2개 추가
+        self.fps = fps                                     # ★ 속도 계산에 필요 (프레임 → 초)
         self.k_close = k_close                      # 닫힘 진입: EAR < 기준값 × 0.75
         self.k_open = k_open                        # 열림 복귀: EAR > 기준값 × 0.85
         self.buf = deque(maxlen=int(base_sec * fps))     # 최근 10초 EAR (원형 버퍼)
         self.warmup = int(warmup_sec * fps)              # 처음 3초는 판정 보류
         self.max_close = int(max_close_sec * fps)        # 0.5초 = 25fps 에서 12프레임
+        self.min_speed = min_speed                  # ★ None 이면 속도 필터 끔 (v1/v2)
+        self.fixed_base = fixed_base                # ★ None 이면 중앙값 기준값 (기존 방식)
+        self.hist = deque(maxlen=4)                 # ★ 최근 4프레임 EAR (닫히기 직전 값 찾기용)
 
         self.state = "OPEN"
         self.base = None                            # 기준값 (평소 EAR), 아직 없으면 None
         self.start = 0                              # 닫힘이 시작된 프레임 번호
         self.min_ear = 0.0                          # 닫힘 중 가장 작은 EAR
+        self.min_n = 0                              # ★ 최소 EAR 이 나온 프레임 번호
+        self.pre_ear = 0.0                          # ★ 닫히기 직전 EAR (최근 4프레임 최댓값)
         self.events = []                            # 확정된 깜빡임 목록
         self.n_long = 0                             # 너무 길어서 버린 횟수
         self.n_lost = 0                             # 닫힘 중 얼굴을 놓쳐 취소한 횟수
+        self.n_slow = 0                             # ★ 너무 느려서 버린 횟수
 
     def update(self, n, ear):
         """n: 프레임 번호(0부터), ear: float 또는 nan
@@ -37,12 +45,16 @@ class BlinkDetector:
                 self.n_lost += 1
             return None
 
-        # (b) 기준값 갱신: 닫힘 중 값은 넣지 않음 (넣으면 기준값이 같이 내려감)
+        # (b) 기준값: 고정값이 있으면 그대로, 없으면 최근 10초 중앙값
+        self.hist.append(ear)                       # ★ 상태와 상관없이 항상 기록
         if self.state != "CLOSED":
-            self.buf.append(ear)
-        if len(self.buf) < self.warmup:             
-            return None                             # 명확한 기준값 없음
-        self.base = float(np.median(self.buf))      # Blink시 영향을 받지 않는 중앙값
+            self.buf.append(ear)                    # 닫힘 중 값은 넣지 않음
+        if self.fixed_base is not None:             # ★ is not None: 0.0 도 '값 있음'으로 처리
+            self.base = self.fixed_base
+        else:
+            if len(self.buf) < self.warmup:
+                return None                         # 명확한 기준값 없음
+            self.base = float(np.median(self.buf))  # Blink시 영향을 받지 않는 중앙값
         close_th = self.base * self.k_close
         open_th = self.base * self.k_open
 
@@ -50,19 +62,30 @@ class BlinkDetector:
         if self.state == "OPEN":
             if ear < close_th:
                 self.state = "CLOSED"
-                self.start = n                      
+                self.start = n
                 self.min_ear = ear
+                self.min_n = n                      # ★
+                self.pre_ear = max(self.hist)       # ★ 닫히기 직전 가장 크게 뜬 값
         elif self.state == "CLOSED":
-            self.min_ear = min(self.min_ear, ear)
+            if ear < self.min_ear:                  # ★ min() 대신 if: 프레임 번호도 같이 저장
+                self.min_ear = ear
+                self.min_n = n
             if ear > open_th:                       # 다시 눈이 떠졌을 때 Blink 판정
+                self.state = "OPEN"
+                # ★ 닫힘 속도 = 감긴 깊이(기준값 대비) / 걸린 시간(초)
+                dt = max((self.min_n - (self.start - 3)) / self.fps, 1 / self.fps)
+                speed = (self.pre_ear - self.min_ear) / self.base / dt
+                if self.min_speed is not None and speed < self.min_speed:
+                    self.n_slow += 1                # ★ 천천히 내려간 것 → 깜빡임 아님
+                    return None
                 event = {"start": self.start, "end": n - 1,
                          "min_ear": self.min_ear, "base": self.base,
-                         "ratio": self.min_ear / self.base}  # 작을수록 깊게 감음 (0≈완전히 감음)
+                         "ratio": self.min_ear / self.base,   # 작을수록 깊게 감음
+                         "speed": speed}                       # ★ 분석용으로 같이 저장
                 self.events.append(event)
-                self.state = "OPEN"
                 return event
             if n - self.start + 1 > self.max_close: # 0.5초 넘게 닫힘 -> Blink x
-                self.state = "WAIT"                 
+                self.state = "WAIT"
                 self.n_long += 1
         elif self.state == "WAIT":
             if ear > open_th:
