@@ -139,7 +139,7 @@ main.py    face_eye.py       openness.py      blink.py         blink.py       ui
 | D0 | 얼굴·눈 위치 | ✅ | MediaPipe FaceLandmarker (Tasks API) |
 | D1 | 개방도 숫자 | ✅ | 1단계 EAR 직접 계산 (두 눈 평균). 2단계 눈 영역 CNN 추가 비교. 블렌드셰이프는 **비교용 기준선**만 |
 | D2 | 깜빡임 1회 판정 | 🟡 **v2 사용 중, v3(닫힘 속도 `min_speed=1.5`) 후보** — v3는 Eyeblink8 1~4번으로 고르고 8~11번으로 검증(`results.md` 1-3). `src/blink.py`에 `min_speed`·`fixed_base` 옵션 반영됨(기본값 None = v1과 동일). GRID s1 1차: v2 F1 0.853 / v3 0.859 (라벨 재작업 전, 잠정) | 기준값 = 최근 10초 EAR 중앙값(처음 3초 판정 보류), 닫힘 < 0.75×기준, 복귀 > **0.80**×기준, 최대 닫힘 **0.7초**, 닫힘 중 얼굴 놓치면 취소. v1(0.85 / 0.5초) 대비 Talking Face R 0.852→0.902, Eyeblink8 F1 0.852→0.910 (`results.md` 1-1·1-2). 1~2초 긴 감음은 목적상 깜빡임에서 제외 |
-| D3 | 불완전 깜빡임 기준 | 🟡 데이터 수집 중 | "깜빡임 중 EAR 최솟값 ≥ 기준값의 X%면 불완전". **GRID에 자연스러운 불완전 깜빡임이 있음** (s1: 눈꺼풀이 0.2초 안에 내려왔다 올라가는데 눈동자 아래가 보임, EAR 최소 ≈ 기준의 23~72%). 사람이 라벨링 때 `i` 키로 완전/불완전을 표시 → 두 그룹의 깊이(최소/기준) 분포로 X 결정 |
+| D3 | 불완전 깜빡임 기준 | 🟡 **후보 X = 30%** (GRID s1 시각 경계, `results.md` 2절. 독립 정답으로 검증 전) | "깜빡임 중 EAR 최솟값 ≥ 기준값의 X%면 불완전". **GRID에 자연스러운 불완전 깜빡임이 있음** (s1: 눈꺼풀이 0.2초 안에 내려왔다 올라가는데 눈동자 아래가 보임, EAR 최소 ≈ 기준의 32~54%). 라벨에 `i` 키로 완전/불완전 표시 → 두 그룹 깊이 분포로 X 결정 |
 | D4 | 알림 조건 | ⬜ | 예: 최근 5분 분당 N회 이하 또는 불완전 비율 Y% 이상. **진단 표현 금지** |
 | D5 | 화면 구성 | ⬜ | OpenCV 창 vs PyQt(6장) |
 | D6 | CNN 데이터·입력 | ⬜ | MRL Eye(적외선), CEW 후보 |
@@ -167,12 +167,14 @@ main.py    face_eye.py       openness.py      blink.py         blink.py       ui
 | 8 | 내 영상 | 휴대폰/웹캠 1분 녹화 + 직접 센 횟수 → 1단계 완료 기준 | 공개 데이터 vs 내 영상 표 |
 | 9 (2단계) | CNN, 비교 실험 | `train/`, 규칙 vs CNN vs 블렌드셰이프, fps별 검출률(프레임 건너뛰기) | 비교표, 처리 시간 분해(읽기/MediaPipe/EAR/그리기 ms) |
 
-- **다음 (2026-12-03 기준):** GRID 라벨링 재작업.
-  1. `eval/label_grid.py`를 완전/불완전 구분 버전으로 교체 (라벨 형식 `[시작, 끝, 불완전 0/1]`, `i` 키 전환, `--redo` 옵션, 불완전 = 노란 띠). 채팅에서 받은 전체 파일로 교체 — 이 커밋의 파일은 **이전 버전**.
-  2. `uv run python -m eval.label_grid s1 --redo` 로 s1 다시 라벨링. 기준: 눈꺼풀이 눈동자를 다 덮음 = 완전 / 내려왔다 바로 올라가는데 눈동자 아래가 보임 = 불완전(`i`) / 눈동자도 같이 내려가 한동안 머묾(시선 내림) = 삭제(`x`) / 놓친 깜빡임 = `s` 두 번. 18~23프레임 긴 구간(bgin3a, lrik4p, lrwz5a, pgbk9a, pric4p)은 한 번인지 두 번인지 확인.
-  3. 그다음: GRID 평가 스크립트(화자 단위 분할: 6명 튜닝 / 3명 테스트) → v2/v3 비교, 완전/불완전 깊이 분포로 D3 후보.
-  4. 이후 계획: 유튜브 CC BY 정면 영상 5~10명을 잘라 "실제 환경" 평가 (`data/youtube/`, 출처는 `docs/data_sources.md`), 같은 라벨로 CNN 학습.
-  - 현재 `labels/grid/s1.json` 은 1차 라벨(불완전을 삭제한 버전, 71회) — `--redo`로 덮어쓸 예정.
+- **다음 (2026-12-04 기준):**
+  - 2026-12-04: 사용자 시간 부족으로 **s1 라벨 2차 보정은 Claude가 함** (사용자 1차 라벨 + 확대 프레임 판단, `results.md` 1-4). `labels/grid/s1.json` 92회(완전 79 / 불완전 13). `eval/label_grid.py`는 완전/불완전 구분 버전으로 교체됨(라벨 형식 `[시작, 끝, 0/1]`). **사용자가 시간 날 때 `uv run python -m eval.label_grid s1`로 노란 띠(불완전)와 분할된 연속 깜빡임만 훑어 검토 권장.**
+  - 결과(잠정): v2 F1 0.889 / v3 0.894, 놓침 대부분 연속 깜빡임 → v4 후보(반등 폭 기반 분할). D3 후보 X = 30% (순환 문제 주의, 독립 정답 필요).
+  1. 나머지 8명(s2, s4~s10): EAR 캐시 → 라벨. Claude가 하려면 해당 클립이 클라우드 작업 공간에 있어야 함 (데스크톱 앱 연결 상태에서 클립 45개씩 가져오기). 화자당 45개 클립 ≈ 20MB.
+  2. GRID 평가 스크립트 `eval/eval_grid.py` (화자 단위 분할: 6명 튜닝 / 3명 테스트) — 아직 없음. 지금 수치는 Claude 분석 스크립트로 계산.
+  3. v4(연속 깜빡임 분할) 실험 → Eyeblink8·Talking Face·GRID에서 같이 확인.
+  4. 1단계 마무리: `src/ui.py`(실시간 EAR 그래프, 얼굴 그물망 `m` 토글), `main.py`에 `min_speed` 반영, 웹캠.
+  5. 이후: 유튜브 CC BY 정면 영상 5~10명 "실제 환경" 평가, 같은 라벨로 CNN 학습.
 - 이전 메모 (2026-12-01 기준): ① D2 v2 확정 → `src/blink.py`·`eval/eval_dataset.py` 기본값을 v2로 변경 ② 방향 선택 — **B. 1단계 마무리(5·6번: `main.py` 연결, `ui.py`, 웹캠 확인)를 먼저 하는 것을 추천**, 시간이 남으면 A. 오검출 줄이기(Eyeblink8 잘못 잡음 28건 = 얕은 EAR 하락. 2026-12-01 분석: 고개 각도는 구분 못 함, **닫히는 속도**가 뚜렷이 구분 → `blink.py`에 속도 조건 추가 후 영상을 나눠 검증, `results.md` 1-3. 교수님 제안 "입력 매개변수 늘리기"와 연결). 얼굴 그물망은 화면 시각화로 넣기로 함(`m` 키 토글), 교수님 미팅 때 확인
 - 교수님 제안 (2026-12-01): 입력 매개변수 늘리기, "VCA 같은 성분 검사 모듈" → PCA(교재 9.6 고유 얼굴)로 이해하고 검토 중 (사용자가 교수님께 확인 예정). 후보: 눈 윤곽 점 전체에 PCA → "데이터가 찾은 개방도"를 EAR·블렌드셰이프와 같은 평가 스크립트로 비교 (2단계, CNN 대신 또는 추가)
 - EAR 원 논문(Soukupová & Čech 2016)이 Talking Face·Eyeblink8로 결과를 보고함 → `results.md` 4절에 같은 데이터 비교 (수치는 논문에서 확인 후 기입, 추측 금지)
@@ -200,5 +202,6 @@ CLAUDE.md, docs/plan.md(특히 0장 진행 방식), docs/devlog.md, docs/results
 - 2026-11-28 (Windows): Windows 셋업 완료(uv, Python 3.12.16), 진행 방식 확정(손코딩), `main.py` 사용자가 1단계부터 다시 작성, Talking Face·Eyeblink8 다운로드
 - 2026-11-29 (Windows): `face_eye.py`·`openness.py` 완료, `main.py` 3단계(EAR 표시·일시정지·`--fps`·`--plot`), openness 평균식 버그 수정, devlog·results·figures 정리, 진행 방식에 "항상 전체 파일" 추가, 이 문서 전면 개정
 - 2026-11-30 (Windows): `src/blink.py` 상태 머신(v1) 손코딩·오타 3건 수정, `eval/eval_dataset.py` 정답 매칭(Talking Face P 1.000 R 0.852), `eval/sweep.py` 25조합 스윕(히스테리시스 효과 FP 0→10 확인, v2 후보), 손코딩 범위를 핵심 로직으로 조정(0-1)
+- 2026-12-04 (Claude, 클라우드): s1 라벨 2차 보정(불완전 13건 복원, 연속 깜빡임 분할), `label_grid.py` 완전/불완전 버전, results 1-4·2절, devlog 2건, 그림 `grid_s1_blink_depth.png`
 - 2026-12-02~03 (Windows): `src/blink.py` v3(`min_speed`)·`fixed_base` 옵션, `src/stats.py`(분당 횟수), `main.py` BlinkDetector·통계 연결, GRID 9명 다운로드·`eval/grid_ear.py`(클립별 EAR 캐시)·`eval/label_grid.py`(반자동 라벨링), s1 1차 라벨. 결정: GRID는 클립 단위 + 고정 기준값, 사람 단위 분할, 불완전 깜빡임도 라벨링
 - 2026-12-01 (Windows): `eval/eval_eyeblink8.py` Eyeblink8 검증(v1 F1 0.852 → v2 0.910, 잘못 잡음 11 → 28 = 얕은 EAR 하락), 교수님 제안(입력 매개변수·성분 분석) 기록, results·devlog를 Claude가 작성하기로 함(0-3)
