@@ -10,8 +10,9 @@ from src.openness import openness
 from src.blink import BlinkDetector                                        # NEW
 from src.stats import BlinkStats                                           # NEW
 
-# 깜빡임 판정 설정 v3 = v2 + 닫힘 속도 필터 (근거: docs/results.md 1-1, 1-2, 1-3, 1-5)
-BLINK_PARAMS = {"k_close": 0.75, "k_open": 0.80, "max_close_sec": 0.7, "min_speed": 1.5}
+# 깜빡임 판정 설정 v4 = v2 + 닫힘 속도 필터(v3) + 연속 깜빡임 분할 (근거: docs/results.md 1-1 ~ 1-6)
+BLINK_PARAMS = {"k_close": 0.75, "k_open": 0.80, "max_close_sec": 0.7, "min_speed": 1.5,
+                "split_rise": 0.25}                 # v4: 연속 깜빡임 나누기 (results.md 1-6)
 
 
 # ---------- 블록 2: 명령행 인자 ----------
