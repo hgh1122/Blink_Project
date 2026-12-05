@@ -14,7 +14,7 @@ class BlinkDetector:
     def __init__(self, fps, base_sec=10.0, warmup_sec=3.0,
                  k_close=0.75, k_open=0.85, max_close_sec=0.5,
                  min_speed=None, fixed_base=None,
-                 k_incomplete=0.35):                     # ★ 불완전 기준 (D3 후보 35%)
+                 k_incomplete=0.35, split_rise=None):    # ★ v4: 연속 깜빡임 분할 (None = 끔)
         self.fps = fps                                     # ★ 속도 계산에 필요 (프레임 → 초)
         self.k_close = k_close                      # 닫힘 진입: EAR < 기준값 × 0.75
         self.k_open = k_open                        # 열림 복귀: EAR > 기준값 × 0.85
@@ -25,6 +25,7 @@ class BlinkDetector:
         self.fixed_base = fixed_base                # ★ None 이면 중앙값 기준값 (기존 방식)
         self.hist = deque(maxlen=4)                 # ★ 최근 4프레임 EAR (닫히기 직전 값 찾기용)
         self.k_incomplete = k_incomplete            # ★ 최소 EAR ≥ 기준값 × 0.35 이면 불완전
+        self.split_rise = split_rise                # ★ v4: 반등·재하락 폭이 기준값 × 이 값 이상이면 나눔
 
         self.state = "OPEN"
         self.base = None                            # 기준값 (평소 EAR), 아직 없으면 None
@@ -32,11 +33,14 @@ class BlinkDetector:
         self.min_ear = 0.0                          # 닫힘 중 가장 작은 EAR
         self.min_n = 0                              # ★ 최소 EAR 이 나온 프레임 번호
         self.pre_ear = 0.0                          # ★ 닫히기 직전 EAR (최근 4프레임 최댓값)
+        self.peak = 0.0                             # ★ v4: 최솟값 이후 가장 크게 다시 뜬 EAR
+        self.peak_n = 0                             # ★ v4: 그 프레임 번호
         self.events = []                            # 확정된 깜빡임 목록
         self.n_long = 0                             # 너무 길어서 버린 횟수
         self.n_lost = 0                             # 닫힘 중 얼굴을 놓쳐 취소한 횟수
         self.n_slow = 0                             # ★ 너무 느려서 버린 횟수
         self.n_incomplete = 0                       # ★ 불완전 깜빡임 수
+        self.n_split = 0                            # ★ v4: 연속 깜빡임으로 나눈 횟수
 
     def update(self, n, ear):
         """n: 프레임 번호(0부터), ear: float 또는 nan
@@ -69,27 +73,31 @@ class BlinkDetector:
                 self.min_ear = ear
                 self.min_n = n                      # ★
                 self.pre_ear = max(self.hist)       # ★ 닫히기 직전 가장 크게 뜬 값
+                self.peak = ear                     # ★ v4
+                self.peak_n = n
         elif self.state == "CLOSED":
             if ear < self.min_ear:                  # ★ min() 대신 if: 프레임 번호도 같이 저장
                 self.min_ear = ear
                 self.min_n = n
+                self.peak = ear                     # ★ v4: 새 최솟값이면 반등 기록도 처음부터
+                self.peak_n = n
+            elif ear > self.peak:
+                self.peak = ear                     # ★ v4: 최솟값 이후 가장 많이 다시 뜬 값
+                self.peak_n = n
             if ear > open_th:                       # 다시 눈이 떠졌을 때 Blink 판정
                 self.state = "OPEN"
-                # ★ 닫힘 속도 = 감긴 깊이(기준값 대비) / 걸린 시간(초)
-                dt = max((self.min_n - (self.start - 3)) / self.fps, 1 / self.fps)
-                speed = (self.pre_ear - self.min_ear) / self.base / dt
-                if self.min_speed is not None and speed < self.min_speed:
-                    self.n_slow += 1                # ★ 천천히 내려간 것 → 깜빡임 아님
-                    return None
-                ratio = self.min_ear / self.base    # 작을수록 깊게 감음 (0 ≈ 완전히 감음)
-                incomplete = ratio >= self.k_incomplete   # ★ 덜 감았으면 True
-                event = {"start": self.start, "end": n - 1,
-                         "min_ear": self.min_ear, "base": self.base,
-                         "ratio": ratio, "speed": speed,
-                         "incomplete": incomplete}             # ★
-                self.events.append(event)
-                if incomplete:
-                    self.n_incomplete += 1
+                return self._finish(n - 1)
+            # ★ v4 연속 깜빡임: 다 뜨지 않았어도 '충분히 반등했다가 다시 충분히 내려가면'
+            #    반등 꼭대기(peak)에서 앞 깜빡임을 끝내고, 거기서 새 깜빡임을 시작
+            if (self.split_rise is not None
+                    and (self.peak - self.min_ear) / self.base >= self.split_rise
+                    and (self.peak - ear) / self.base >= self.split_rise):
+                event = self._finish(self.peak_n - 1)
+                self.n_split += 1
+                self.start = self.peak_n            # 새 깜빡임: 상태는 CLOSED 그대로
+                self.pre_ear = self.peak
+                self.min_ear, self.min_n = ear, n
+                self.peak, self.peak_n = ear, n
                 return event
             if n - self.start + 1 > self.max_close: # 0.5초 넘게 닫힘 -> Blink x
                 self.state = "WAIT"
@@ -98,6 +106,25 @@ class BlinkDetector:
             if ear > open_th:
                 self.state = "OPEN"
         return None
+
+    def _finish(self, end):
+        """깜빡임 1회 확정 (start ~ end 프레임). 너무 느리면 버리고 None"""
+        # ★ 닫힘 속도 = 감긴 깊이(기준값 대비) / 걸린 시간(초)
+        dt = max((self.min_n - (self.start - 3)) / self.fps, 1 / self.fps)
+        speed = (self.pre_ear - self.min_ear) / self.base / dt
+        if self.min_speed is not None and speed < self.min_speed:
+            self.n_slow += 1                        # ★ 천천히 내려간 것 → 깜빡임 아님
+            return None
+        ratio = self.min_ear / self.base            # 작을수록 깊게 감음 (0 ≈ 완전히 감음)
+        incomplete = ratio >= self.k_incomplete     # ★ 덜 감았으면 True
+        event = {"start": self.start, "end": end,
+                 "min_ear": self.min_ear, "base": self.base,
+                 "ratio": ratio, "speed": speed,
+                 "incomplete": incomplete}
+        self.events.append(event)
+        if incomplete:
+            self.n_incomplete += 1
+        return event
 
 
 # ---------- 블록 3: 단독 테스트 (프로젝트 폴더에서 python -m src.blink) ----------

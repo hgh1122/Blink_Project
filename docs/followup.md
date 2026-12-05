@@ -50,7 +50,7 @@ now 130s | 창 안 2회 | 분당 2.0 | 불완전 측정 중 | 전체 8 (불완�
 - 손계산: 95초 → 최근 60초(35~95초) 안에 61초(불완전), 70초(완전), 95초(불완전) → 2/3 = 67%
 
 ```
-uv run python -m src.blink              # 검출 52회는 그대로, 마지막 줄에 "불완전(≥ 0.35) N회" 추가
+uv run python -m src.blink              # 검출 52회는 그대로, 마지막 줄 "불완전(≥ 0.35) 3회 = 6%"
 uv run python main.py --fps 25          # 끝에 "불완전 N회 (NN%, 기준 ≥ 0.35)" 줄
 uv run python main.py --fps 25 --show   # 화면 셋째 줄에 incomplete NN% 표시
 ```
@@ -62,8 +62,48 @@ uv run python main.py --fps 25 --show   # 화면 셋째 줄에 incomplete NN% �
 - [ ] `src/blink.py` 단독 테스트에서 `BlinkDetector(FPS, k_incomplete=0.30)`, `0.40`으로 바꿔 돌려 보기 → 불완전 개수가 어떻게 바뀌나? ("왜 35%?" 질문 대비)
 - [ ] `BlinkStats(window_sec=300)`으로 바꾸면 화면의 불완전 %가 덜 흔들리는가? (D4 알림을 5분 기준으로 하자는 근거)
 
-## 3. 다음 할 일 (plan.md와 같음)
-1. D4 알림 규칙 정하기 (제안: 최근 5분 분당 깜빡임 < 10 또는 불완전 비율 ≥ 30% → "잠시 눈을 쉬세요", 진단 표현 금지)
-2. `src/ui.py`: 실시간 EAR 그래프, 수치, 알림, `m` 키 얼굴 그물망
-3. 웹캠 (`CAP_DSHOW` → `CAP_MSMF`·기본 백엔드 시도)
-4. 내 영상 1분 + 반만 감기 연출 → 1단계 완료 기준 + X=35% 독립 검증
+## 3. v4 연속 깜빡임 분할 (2026-12-05 저녁) — 코드 변경
+
+### 바뀐 파일
+| 파일 | 변경 |
+|---|---|
+| `src/blink.py` | `split_rise=None` 인자, `self.peak`·`self.peak_n`(최솟값 이후 다시 뜬 최고값), `self.n_split`. **깜빡임 확정 코드를 `_finish(end)` 함수로 분리** (다시 떴을 때와 나눌 때 둘 다 씀) |
+| `main.py` | `BLINK_PARAMS`에 `"split_rise": 0.25` |
+| `eval/eval_grid.py` (새 파일) | GRID 라벨로 v2/v3/v4 비교 |
+| `labels/grid/s1.json`, `s5.json` | 연속 깜빡임 5건을 2번으로 나눔 (라벨 오류 수정) |
+
+### 핵심 개념
+- 문제: 0.7초 안에 2~3번 연달아 깜빡이면, 사이에 눈이 덜 떠져서(기준의 0.5~0.77배) "다시 뜸" 기준 0.80을 못 넘음 → 긴 감음 1번으로 보이고 0.7초 초과로 **통째로 버려짐**.
+- 해결: CLOSED 상태에서 최솟값 이후 가장 많이 다시 뜬 값(`peak`)을 기억. **(peak − 최솟값)과 (peak − 지금 값)이 둘 다 기준의 0.25배 이상**이면 "눈을 꽤 떴다가 다시 꽤 감았다" → peak 위치에서 앞 깜빡임을 확정하고 새 깜빡임 시작.
+- 왜 두 조건 모두?: 반등만 보면(1차 시도) 반등 직후 바로 다시 '닫힘'이 시작돼 한 깜빡임이 여러 조각 → 잘못 잡음 3 → 39~55건. 다시 내려가는 것까지 확인해야 진짜 두 번째 깜빡임.
+- `split_rise=None`이면 v3와 완전히 같은 결과 (GRID 840개 조합에서 확인) → 기존 평가 스크립트에 영향 없음.
+- 0.25는 화자 4명(s1 s2 s5 s7)으로 고르고 3명(s8 s9 s11)으로 확인. Eyeblink8·Talking Face는 변화 없음 = 다른 데이터를 망가뜨리지 않음.
+
+### Python 문법 포인트
+- `def _finish(self, end):` — 같은 코드가 두 곳에서 필요해서 함수로 뺌 (C에서 중복 코드를 static 함수로 빼는 것과 같음)
+- `self.min_ear, self.min_n = ear, n` — 두 변수에 한 줄로 대입 (튜플 대입). C의 `a = x; b = y;`
+- `elif ear > self.peak:` — 새 최솟값이 아닐 때만 peak 갱신. 새 최솟값이면 peak도 그 값으로 리셋
+
+### 확인
+```
+uv run python -m src.blink            # 52회 그대로 (split_rise 기본값 None), 마지막 줄 "불완전(≥ 0.35) 3회 = 6%"
+uv run python -m eval.eval_grid       # GRID EAR 캐시·라벨 필요 (s1만 있어도 됨)
+```
+- `eval_grid` 기대값 (s1): v3 `TP 76 FN 19 FP 2` → v4 `TP 94 FN 1 FP 3`
+- 전체 7명: v3 F1 0.968 → v4 0.993
+
+### 발표 자료 (`docs/figures/slides/`)
+- `burst_before_after.png` — 얼굴 프레임 7장 + v3(전부 버려짐) / v4(3번) EAR 그래프. "어려웠던 점 ①"
+- `burst_s1_bgin3a_slow4x.gif` — 같은 장면 4배 느리게, BLINK 1/2/3 표시
+- `per_person_threshold.png` — s7(0.10)과 s9(0.33)의 "완전히 감음", 불완전 예시. "어려웠던 점 ②"
+- `../grid_blink_depth_by_talker.png` — 7명 깊이 분포 (s5·s7·s9 안경 — 이전 버전의 "s5·s9" 표기 오류 수정)
+- GRID는 CC BY 4.0 → 슬라이드에 출처 표기: "The Grid audio-visual speech corpus (Cooke et al.), Zenodo 3625687, CC BY 4.0"
+
+### 발표 때 받을 질문
+- "라벨을 고친 건 결과를 보고 한 것 아닌가?" → 맞음. v4가 찾은 5건을 확대 프레임으로 다시 보니 사이에 눈동자가 다시 보여서 고쳤고, `results.md` 1-6에 그렇게 적어 둠. 고치기 전 라벨로도 s1 재현율 0.835 → 0.989.
+
+## 4. 다음 할 일 (plan.md와 같음)
+1. 사람별 보정 (평소 EAR + "반만 감아 보세요" → 사람마다 X)
+2. D4 알림: 개인 기준(평소 대비 악화) + 참고값(최근 5분 분당 8회 미만 또는 불완전 20% 이상). 근거 `docs/references.md`
+3. `src/ui.py`: 실시간 EAR 그래프, 수치, 알림, `m` 키 얼굴 그물망
+4. 웹캠 (`CAP_DSHOW` → `CAP_MSMF`·기본 백엔드), 내 영상 1분 + 반만 감기 연출
