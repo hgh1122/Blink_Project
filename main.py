@@ -8,7 +8,9 @@ import matplotlib.pyplot as plt
 from src.face_eye import FaceEyeDetector
 from src.openness import openness
 from src.blink import BlinkDetector                                        # NEW
-from src.stats import BlinkStats                                           # NEW
+from src.stats import BlinkStats
+from src.alert import RestAlert                                            # NEW: D4 휴식 알림
+from src.ui import Dashboard, draw_face                                    # NEW: 화면 패널·그물망
 
 # 깜빡임 판정 설정 v4 = v2 + 닫힘 속도 필터(v3) + 연속 깜빡임 분할 (근거: docs/results.md 1-1 ~ 1-6)
 BLINK_PARAMS = {"k_close": 0.75, "k_open": 0.80, "max_close_sec": 0.7, "min_speed": 1.5,
@@ -27,6 +29,10 @@ def parse_args():
                    help="프레임 사이 대기 ms (1=최대속도, 40=25fps 원래 속도, 200=느리게)")
     p.add_argument("--plot", action="store_true",
                    help="끝나면 EAR 그래프 저장·표시")
+    p.add_argument("--save", default="", help="화면(패널 포함)을 영상 파일로 저장. 예: outputs/demo.mp4")
+    p.add_argument("--alert_window", type=float, default=300,
+                   help="휴식 알림 판단 구간(초). 기본 300 = 5분, 짧은 영상 시연은 60")
+    p.add_argument("--mesh", action="store_true", help="얼굴 그물망(478점) 켜고 시작 (m 키로 전환)")
     return p.parse_args()
 
 
@@ -53,10 +59,16 @@ def main():
 
     det = FaceEyeDetector()                         # 모델 로드는 루프 밖에서 한 번만
     bd = BlinkDetector(fps, **BLINK_PARAMS)         # NEW: dict 를 이름=값 인자로 풀어서 전달
-    stats = BlinkStats(window_sec=60)               # NEW: 최근 60초 분당 횟수
+    stats = BlinkStats(window_sec=60)               # 화면 표시용: 최근 60초
+    alert = RestAlert(window_sec=args.alert_window,                         # NEW: 알림 판단용 (기본 5분)
+                      personal_sec=min(120.0, args.alert_window))
+    dash = Dashboard(fps)                                                   # NEW: 아래 패널
+    mesh = args.mesh
+    writer = None
     ears = []                                       # 프레임별 평균 EAR (얼굴 없으면 nan)
     paused = False                                  # 스페이스로 일시정지 토글
-    flash_until = -1                                # NEW: 이 프레임 번호까지 "BLINK" 표시
+    flash_until = -1                                # 이 프레임 번호까지 깜빡임 글자 표시
+    flash_kind = 0                                  # 1 완전, 2 불완전
 
     n = 0
     t0 = time.perf_counter()
@@ -70,43 +82,47 @@ def main():
 
         out = det.detect(frame, ts_ms)
         if out is None:
-            avg = np.nan
-            text = "no face"
+            avg = np.nan                            # 얼굴 없음
         else:
             r, l, avg = openness(out)
-            text = f"EAR R {r:.3f}  L {l:.3f}  avg {avg:.3f}"
-            for x, y in np.vstack([out["right"], out["left"]]):
-                cv.circle(frame, (int(x), int(y)), 2, (0, 255, 255), -1)
         ears.append(avg)
 
         # NEW: 깜빡임 판정 → 통계
         ev = bd.update(idx, avg)
         if ev is not None:
             stats.add(idx / fps, ev["ratio"], ev["incomplete"])
-            flash_until = idx + int(0.3 * fps)      # 0.3초 동안 BLINK 글자 표시
+            alert.add(idx / fps, ev["ratio"], ev["incomplete"])
+            flash_until = idx + int(0.3 * fps)      # 0.3초 동안 깜빡임 글자 표시
+            flash_kind = 2 if ev["incomplete"] else 1
         rate = stats.per_minute(idx / fps)          # 영상 시간 기준 (재생 속도와 무관)
         inc = stats.incomplete_ratio(idx / fps)     # 최근 60초 불완전 비율 (적으면 None)
+        msg = alert.update(idx / fps)               # NEW: 알림 문구 (없으면 None)
 
+        # NEW: 화면 = 원본 + 눈 점(그물망) + 아래 패널(그래프·수치) + 위 알림 띠
         proc_fps = n / (time.perf_counter() - t0)
-        cv.putText(frame, f"frame {n}  FPS {proc_fps:.1f}", (10, 30),
-                   cv.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 0), 2)
-        cv.putText(frame, text, (10, 60),
-                   cv.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 255), 2)
-        rate_text = "measuring..." if rate is None else f"{rate:.1f} / min"
-        inc_text = "--" if inc is None else f"{inc * 100:.0f}%"
-        cv.putText(frame, f"blinks {stats.total}  rate {rate_text}  incomplete {inc_text}  [{bd.state}]",
-                   (10, 90), cv.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 0), 2)
-        if idx <= flash_until:                                                  # NEW
-            cv.putText(frame, "BLINK", (10, 130),
-                       cv.FONT_HERSHEY_SIMPLEX, 1.2, (0, 0, 255), 3)
+        draw_face(frame, out, mesh)
+        dash.push(avg, bd.base, ev)
+        view = dash.render(frame, {
+            "rate": rate, "inc": inc, "total": stats.total, "n_inc": stats.total_incomplete,
+            "state": bd.state, "proc_fps": proc_fps, "mesh": mesh, "alert": msg,
+            "flash": flash_kind if idx <= flash_until else 0,
+            "k_close": bd.k_close, "k_open": bd.k_open, "k_incomplete": bd.k_incomplete})
 
+        if args.save:                                # NEW: 시연 영상 저장
+            if writer is None:
+                Path(args.save).parent.mkdir(parents=True, exist_ok=True)
+                writer = cv.VideoWriter(args.save, cv.VideoWriter_fourcc(*"mp4v"), fps,
+                                        (view.shape[1], view.shape[0]))   # (가로, 세로) 순서
+            writer.write(view)
         if args.show:
-            cv.imshow("blink monitor (q: quit, space: pause)", frame)
+            cv.imshow("blink monitor (q: quit, space: pause, m: mesh)", view)
             key = cv.waitKey(0 if paused else args.delay) & 0xFF
             if key == ord("q"):
                 break
             if key == ord(" "):
                 paused = not paused                 # True ↔ False (C의 paused = !paused)
+            if key == ord("m"):
+                mesh = not mesh                     # NEW: 얼굴 그물망 켜기/끄기
 
     # ---------- 블록 5: 정리, 결과 출력 ----------
     elapsed = time.perf_counter() - t0
@@ -122,7 +138,8 @@ def main():
         print(f"깜빡임 {stats.total}회 / {minutes:.2f}분 → 분당 {stats.total / minutes:.1f}회 "
               f"| 길어서 버림 {bd.n_long} | 얼굴 놓쳐 취소 {bd.n_lost} | 설정 {BLINK_PARAMS}")
         print(f"불완전 {stats.total_incomplete}회 "
-              f"({stats.total_incomplete / max(stats.total, 1) * 100:.0f}%, 기준 ≥ {bd.k_incomplete})")
+              f"({stats.total_incomplete / max(stats.total, 1) * 100:.0f}%, 기준 ≥ {bd.k_incomplete}) "
+              f"| 연속 깜빡임 분할 {bd.n_split}회 | 휴식 알림 {alert.n_alerts}회")
 
     if args.plot and len(e) > 0:
         t = np.arange(len(e)) / fps                 # 프레임 번호 → 초
@@ -140,6 +157,9 @@ def main():
 
     det.close()
     cap.release()
+    if writer is not None:
+        writer.release()
+        print(f"저장: {args.save}")
     if args.show:
         cv.destroyAllWindows()
 

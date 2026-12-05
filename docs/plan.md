@@ -110,9 +110,9 @@ main.py    face_eye.py       openness.py      blink.py         blink.py       ui
 | 0 | `main.py` | 입력 열기, 루프에서 ①~⑤ 호출, FPS, 인자 | 파일·웹캠 → 프레임 | 2장 | ✅ 3단계 (아래 3-1) |
 | ① | `src/face_eye.py` | MediaPipe FaceLandmarker로 눈 6점×2 + 블렌드셰이프 | 프레임(BGR) → 눈 좌표 | 10.3 | ✅ |
 | ② | `src/openness.py` | EAR 계산 (2단계에 CNN 방식 추가) | 눈 좌표 → 숫자 | 기하 / 7~8장 | ✅ (규칙 방식) |
-| ③ | `src/blink.py` | 기준값 보정, 상태 머신, 불완전 판정 | EAR 시계열 → 깜빡임 이벤트 | 10장(시간 축) | ✅ 상태 머신 (불완전 판정 D3 남음) |
-| ④ | `src/blink.py` | 최근 N분 분당 횟수·불완전 비율, 알림 | 이벤트 → 통계 | 6장 | ⬜ |
-| ⑤ | `src/ui.py` | 실시간 EAR 그래프, 수치, 알림 문구 | 값 → 화면 | 2장 | ⬜ |
+| ③ | `src/blink.py` | 기준값 보정, 상태 머신(v4), 불완전 판정 | EAR 시계열 → 깜빡임 이벤트 | 10장(시간 축) | ✅ v4 + 불완전(X=0.35) |
+| ④ | `src/stats.py`, `src/alert.py` | 최근 N초 분당 횟수·불완전 비율, 휴식 알림(D4) | 이벤트 → 통계·알림 | 6장 | ✅ (12-05) |
+| ⑤ | `src/ui.py` | 실시간 EAR 그래프, 수치, 알림 띠, `m` 키 얼굴 그물망, 한글(PIL) | 값 → 화면 | 2장 | ✅ (12-05) |
 | + | `eval/`, `train/` | 정답 라벨과 비교, CNN 학습, 방법 비교 | 데이터셋 → 결과표 | 8장 | ⬜ |
 
 **교재 10.3 예제와의 차별점:** 교재는 얼굴 그물망을 그리는 데서 끝난다. 여기서 MediaPipe는 ①뿐이고 핵심은 ②~④(점 → 숫자 → 시간 축 판정 → 통계)와 정답 데이터로 한 정량 평가.
@@ -140,7 +140,7 @@ main.py    face_eye.py       openness.py      blink.py         blink.py       ui
 | D1 | 개방도 숫자 | ✅ | 1단계 EAR 직접 계산 (두 눈 평균). 2단계 눈 영역 CNN 추가 비교. 블렌드셰이프는 **비교용 기준선**만 |
 | D2 | 깜빡임 1회 판정 | ✅ **v4** = k_close 0.75 / k_open 0.80 / 최대 0.7초 + 닫힘 속도 ≥ 1.5(v3) + 연속 깜빡임 분할 `split_rise=0.25`(v4). `main.py` `BLINK_PARAMS`에 반영. 근거 `results.md` 1-1~1-6 |
 | D3 | 불완전 깜빡임 기준 | 🟡 **후보 X = 35%** (GRID 7명, 4명으로 고르고 3명으로 검증 일치율 0.985, `results.md` 2절. Claude 라벨 — 사람 라벨·연출 촬영으로 재확인 전) | "깜빡임 중 EAR 최솟값 ≥ 기준값의 X%면 불완전". **GRID에 자연스러운 불완전 깜빡임이 있음** (s1: 눈꺼풀이 0.2초 안에 내려왔다 올라가는데 눈동자 아래가 보임, EAR 최소 ≈ 기준의 32~54%). 라벨에 `i` 키로 완전/불완전 표시 → 두 그룹 깊이 분포로 X 결정 |
-| D4 | 알림 조건 | ⬜ | 예: 최근 5분 분당 N회 이하 또는 불완전 비율 Y% 이상. **진단 표현 금지** |
+| D4 | 알림 조건 | ✅ 최근 5분, 분당 8회 미만 또는 평소의 0.6배 미만 / 불완전 20% 이상 또는 평소 + 15%p. 처음 2분은 평소 값 측정, 알림 뒤 60초 쉼 (`src/alert.py`, 근거 `references.md` 3절). **진단 표현 금지** |
 | D5 | 화면 구성 | ⬜ | OpenCV 창 vs PyQt(6장) |
 | D6 | CNN 데이터·입력 | ⬜ | MRL Eye(적외선), CEW 후보 |
 | D7 | 비교 실험 | ⬜ | EAR 규칙 vs CNN vs 블렌드셰이프 / Talking Face·Eyeblink8 vs 내 영상 / 정밀도·재현율·분당 오차·FPS |
@@ -167,14 +167,13 @@ main.py    face_eye.py       openness.py      blink.py         blink.py       ui
 | 8 | 내 영상 | 휴대폰/웹캠 1분 녹화 + 직접 센 횟수 → 1단계 완료 기준 | 공개 데이터 vs 내 영상 표 |
 | 9 (2단계) | CNN, 비교 실험 | `train/`, 규칙 vs CNN vs 블렌드셰이프, fps별 검출률(프레임 건너뛰기) | 비교표, 처리 시간 분해(읽기/MediaPipe/EAR/그리기 ms) |
 
-- **다음 (2026-12-05 저녁 기준):** 사용자가 바빠 Claude가 대신 진행 중. **사용자 팔로업은 `docs/followup.md`**.
-  - 완료: 불완전 판정·비율(12-05), **v4 연속 깜빡임 분할**(12-05, s1 R 0.800 → 0.989), `eval/eval_grid.py`, 발표용 그림 `docs/figures/slides/`.
-  - 선행 연구 정리 필요: `docs/references.md` (Chu 2014, Portello 2013, Argilés 2015, Jie 2019, 2023 실시간 검출 연구 — 차별점: 횟수만 셈·정확도 검증 없음 vs 우리는 완전성 + 공개 데이터 검증)
-  1. 사람별 보정: 시작 때 평소 EAR + "반만 감아 보세요" → 사람마다 X. (발표 자료 `per_person_threshold.png`가 동기)
-  2. D4 알림: 개인 기준(평소 대비 악화) + 참고값(분당 8회 미만 또는 불완전 20% 이상, 최근 5분). 진단 표현 금지.
-  3. `src/ui.py`: 실시간 EAR 그래프, 수치, 알림, `m` 키 얼굴 그물망.
-  4. 웹캠 (`CAP_DSHOW` → `CAP_MSMF`·기본), 내 영상 1분 + 반만 감기 연출 → 1단계 완료 기준 + X 독립 검증.
-  5. CNN(2단계), 발표 자료.
+- **다음 (2026-12-05 밤 기준):** 사용자가 바빠 Claude가 대신 진행 중. **사용자 팔로업은 `docs/followup.md`**.
+  - 완료(12-05): 불완전 판정·비율, v4 연속 깜빡임 분할, `eval/eval_grid.py`, 발표 그림, `references.md`, **D4 알림(`src/alert.py`), 화면(`src/ui.py`), `main.py --save --alert_window --mesh`**. 사람별 자동 보정은 실험 결과 고정 X보다 나빠 채택 안 함(results 2절).
+  1. **Windows에서 실제 실행 확인**: `git pull` → `uv pip install -r requirements.txt`(pillow 추가) → `uv run python main.py --fps 25 --show`. 한글 글꼴(malgun.ttf) 표시, `m` 키 확인.
+  2. 웹캠: `CAP_DSHOW`가 안 되면 `CAP_MSMF`·기본 백엔드. `main.py open_source()`에 백엔드 선택 인자 추가 예정.
+  3. 내 영상: 1분 평소 + 반만 감기 연출 30초 + (가능하면) 화면 집중 5분 → 1단계 완료 기준, X 독립 검증, 알림 시연.
+  4. CNN(2단계): 눈 열림/닫힘 → 규칙 방식과 비교.
+  5. 발표 자료.
 - 이전 메모 (2026-12-01 기준): ① D2 v2 확정 → `src/blink.py`·`eval/eval_dataset.py` 기본값을 v2로 변경 ② 방향 선택 — **B. 1단계 마무리(5·6번: `main.py` 연결, `ui.py`, 웹캠 확인)를 먼저 하는 것을 추천**, 시간이 남으면 A. 오검출 줄이기(Eyeblink8 잘못 잡음 28건 = 얕은 EAR 하락. 2026-12-01 분석: 고개 각도는 구분 못 함, **닫히는 속도**가 뚜렷이 구분 → `blink.py`에 속도 조건 추가 후 영상을 나눠 검증, `results.md` 1-3. 교수님 제안 "입력 매개변수 늘리기"와 연결). 얼굴 그물망은 화면 시각화로 넣기로 함(`m` 키 토글), 교수님 미팅 때 확인
 - 교수님 제안 (2026-12-01): 입력 매개변수 늘리기, "VCA 같은 성분 검사 모듈" → PCA(교재 9.6 고유 얼굴)로 이해하고 검토 중 (사용자가 교수님께 확인 예정). 후보: 눈 윤곽 점 전체에 PCA → "데이터가 찾은 개방도"를 EAR·블렌드셰이프와 같은 평가 스크립트로 비교 (2단계, CNN 대신 또는 추가)
 - EAR 원 논문(Soukupová & Čech 2016)이 Talking Face·Eyeblink8로 결과를 보고함 → `results.md` 4절에 같은 데이터 비교 (수치는 논문에서 확인 후 기입, 추측 금지)
@@ -202,6 +201,7 @@ CLAUDE.md, docs/plan.md(특히 0장 진행 방식), docs/devlog.md, docs/results
 - 2026-11-28 (Windows): Windows 셋업 완료(uv, Python 3.12.16), 진행 방식 확정(손코딩), `main.py` 사용자가 1단계부터 다시 작성, Talking Face·Eyeblink8 다운로드
 - 2026-11-29 (Windows): `face_eye.py`·`openness.py` 완료, `main.py` 3단계(EAR 표시·일시정지·`--fps`·`--plot`), openness 평균식 버그 수정, devlog·results·figures 정리, 진행 방식에 "항상 전체 파일" 추가, 이 문서 전면 개정
 - 2026-11-30 (Windows): `src/blink.py` 상태 머신(v1) 손코딩·오타 3건 수정, `eval/eval_dataset.py` 정답 매칭(Talking Face P 1.000 R 0.852), `eval/sweep.py` 25조합 스윕(히스테리시스 효과 FP 0→10 확인, v2 후보), 손코딩 범위를 핵심 로직으로 조정(0-1)
+- 2026-12-05 밤 (Claude, 클라우드): `src/alert.py`(D4), `src/ui.py`(패널·그물망·한글), `main.py` 화면 연결·`--save/--alert_window/--mesh`, `face_eye.py`에 478점 반환·중복 import 정리, 사람별 자동 보정 실험(채택 안 함), requirements에 pillow
 - 2026-12-05 저녁 (Claude, 클라우드): v4 연속 깜빡임 분할(`split_rise`, `_finish()` 분리), `eval/eval_grid.py`, 라벨 오류 5건 수정, results 1-6, devlog, 발표 그림 3종, s7 안경 표기 수정
 - 2026-12-05 (Claude, 클라우드): 불완전 판정·비율·화면 표시, main.py v3 반영, `docs/followup.md`
 - 2026-12-04 밤 (Claude, 클라우드): GRID 6명(s2, s5, s7, s8, s9, s11) 라벨, 7명 평가(results 1-5), D3 후보 35%(화자 단위 검증), devlog 2건, 그림 `grid_blink_depth_by_talker.png`
