@@ -10,8 +10,8 @@ from src.openness import openness
 from src.blink import BlinkDetector                                        # NEW
 from src.stats import BlinkStats                                           # NEW
 
-# NEW: 깜빡임 판정 설정 v2 (근거: docs/results.md 1-1, 1-2)
-BLINK_PARAMS = {"k_close": 0.75, "k_open": 0.80, "max_close_sec": 0.7}
+# 깜빡임 판정 설정 v3 = v2 + 닫힘 속도 필터 (근거: docs/results.md 1-1, 1-2, 1-3, 1-5)
+BLINK_PARAMS = {"k_close": 0.75, "k_open": 0.80, "max_close_sec": 0.7, "min_speed": 1.5}
 
 
 # ---------- 블록 2: 명령행 인자 ----------
@@ -81,18 +81,20 @@ def main():
         # NEW: 깜빡임 판정 → 통계
         ev = bd.update(idx, avg)
         if ev is not None:
-            stats.add(idx / fps, ev["ratio"])
+            stats.add(idx / fps, ev["ratio"], ev["incomplete"])
             flash_until = idx + int(0.3 * fps)      # 0.3초 동안 BLINK 글자 표시
         rate = stats.per_minute(idx / fps)          # 영상 시간 기준 (재생 속도와 무관)
+        inc = stats.incomplete_ratio(idx / fps)     # 최근 60초 불완전 비율 (적으면 None)
 
         proc_fps = n / (time.perf_counter() - t0)
         cv.putText(frame, f"frame {n}  FPS {proc_fps:.1f}", (10, 30),
                    cv.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 0), 2)
         cv.putText(frame, text, (10, 60),
                    cv.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 255), 2)
-        rate_text = "measuring..." if rate is None else f"{rate:.1f} / min"      # NEW
-        cv.putText(frame, f"blinks {stats.total}  rate {rate_text}  [{bd.state}]", (10, 90),
-                   cv.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 0), 2)
+        rate_text = "measuring..." if rate is None else f"{rate:.1f} / min"
+        inc_text = "--" if inc is None else f"{inc * 100:.0f}%"
+        cv.putText(frame, f"blinks {stats.total}  rate {rate_text}  incomplete {inc_text}  [{bd.state}]",
+                   (10, 90), cv.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 0), 2)
         if idx <= flash_until:                                                  # NEW
             cv.putText(frame, "BLINK", (10, 130),
                        cv.FONT_HERSHEY_SIMPLEX, 1.2, (0, 0, 255), 3)
@@ -118,6 +120,8 @@ def main():
     if minutes > 0:
         print(f"깜빡임 {stats.total}회 / {minutes:.2f}분 → 분당 {stats.total / minutes:.1f}회 "
               f"| 길어서 버림 {bd.n_long} | 얼굴 놓쳐 취소 {bd.n_lost} | 설정 {BLINK_PARAMS}")
+        print(f"불완전 {stats.total_incomplete}회 "
+              f"({stats.total_incomplete / max(stats.total, 1) * 100:.0f}%, 기준 ≥ {bd.k_incomplete})")
 
     if args.plot and len(e) > 0:
         t = np.arange(len(e)) / fps                 # 프레임 번호 → 초

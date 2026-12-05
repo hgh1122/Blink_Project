@@ -167,12 +167,13 @@ main.py    face_eye.py       openness.py      blink.py         blink.py       ui
 | 8 | 내 영상 | 휴대폰/웹캠 1분 녹화 + 직접 센 횟수 → 1단계 완료 기준 | 공개 데이터 vs 내 영상 표 |
 | 9 (2단계) | CNN, 비교 실험 | `train/`, 규칙 vs CNN vs 블렌드셰이프, fps별 검출률(프레임 건너뛰기) | 비교표, 처리 시간 분해(읽기/MediaPipe/EAR/그리기 ms) |
 
-- **다음 (2026-12-04 밤 기준):**
+- **다음 (2026-12-05 기준):** 사용자가 바빠 Claude가 대신 진행 중. **사용자 팔로업은 `docs/followup.md`** (바뀐 코드 설명·확인 명령·체크리스트).
+  - 2026-12-05: 불완전 판정(`blink.py` `k_incomplete=0.35`, 이벤트 `incomplete`) + 불완전 비율(`stats.py` `incomplete_ratio`) + `main.py` 화면·요약·v3(`min_speed=1.5`) 반영 완료.
   - GRID 라벨 완료: s1(사용자 1차 + Claude 보정), s2·s5·s7·s8·s9·s11(Claude). `labels/grid/*.json` 총 422회(불완전 34). s4·s6·s10은 zip > 400MB라 클라우드 작업 공간으로 못 옮겨 제외(필요하면 집 PC에서 클립 45개만 골라 옮기면 됨).
   - 결과: v3 전체 P 0.995 / R 0.953 / F1 0.974 (확인 편향 있음, s1 0.899가 현실적). D3 후보 35%. `results.md` 1-4·1-5·2절.
   - **사용자 검토 권장:** `uv run python -m eval.label_grid sN` 로 노란 띠(불완전)만 훑기. GRID 영상은 그 PC에 `data/grid/raw/sN/sN/` 로 있어야 함 + `eval.grid_ear` 먼저.
   1. v4: 연속 깜빡임 분할(국소 최솟값 + 반등 폭) → GRID s1·Eyeblink8·Talking Face에서 확인.
-  2. `src/blink.py`에 불완전 판정(`ratio >= 0.35`) 추가, `src/stats.py`에 불완전 비율, D4 알림 규칙.
+  2. ~~`blink.py` 불완전 판정·`stats.py` 불완전 비율~~ (완료 12-05). D4 알림 규칙 — 제안: 최근 5분 분당 깜빡임 < 10 또는 불완전 비율 ≥ 30%.
   3. 1단계 마무리: `src/ui.py`(실시간 EAR 그래프, 얼굴 그물망 `m` 토글), `main.py`에 `min_speed` 반영, 웹캠.
   4. 반만 감는 연출 촬영으로 X=35% 독립 검증 (발표의 "내 영상" 결과와 같이).
   5. 이후: `eval/eval_grid.py`를 사용자 코드로 정리, 유튜브 CC BY 영상, CNN.
@@ -203,6 +204,7 @@ CLAUDE.md, docs/plan.md(특히 0장 진행 방식), docs/devlog.md, docs/results
 - 2026-11-28 (Windows): Windows 셋업 완료(uv, Python 3.12.16), 진행 방식 확정(손코딩), `main.py` 사용자가 1단계부터 다시 작성, Talking Face·Eyeblink8 다운로드
 - 2026-11-29 (Windows): `face_eye.py`·`openness.py` 완료, `main.py` 3단계(EAR 표시·일시정지·`--fps`·`--plot`), openness 평균식 버그 수정, devlog·results·figures 정리, 진행 방식에 "항상 전체 파일" 추가, 이 문서 전면 개정
 - 2026-11-30 (Windows): `src/blink.py` 상태 머신(v1) 손코딩·오타 3건 수정, `eval/eval_dataset.py` 정답 매칭(Talking Face P 1.000 R 0.852), `eval/sweep.py` 25조합 스윕(히스테리시스 효과 FP 0→10 확인, v2 후보), 손코딩 범위를 핵심 로직으로 조정(0-1)
+- 2026-12-05 (Claude, 클라우드): 불완전 판정·비율·화면 표시, main.py v3 반영, `docs/followup.md`
 - 2026-12-04 밤 (Claude, 클라우드): GRID 6명(s2, s5, s7, s8, s9, s11) 라벨, 7명 평가(results 1-5), D3 후보 35%(화자 단위 검증), devlog 2건, 그림 `grid_blink_depth_by_talker.png`
 - 2026-12-04 (Claude, 클라우드): s1 라벨 2차 보정(불완전 13건 복원, 연속 깜빡임 분할), `label_grid.py` 완전/불완전 버전, results 1-4·2절, devlog 2건, 그림 `grid_s1_blink_depth.png`
 - 2026-12-02~03 (Windows): `src/blink.py` v3(`min_speed`)·`fixed_base` 옵션, `src/stats.py`(분당 횟수), `main.py` BlinkDetector·통계 연결, GRID 9명 다운로드·`eval/grid_ear.py`(클립별 EAR 캐시)·`eval/label_grid.py`(반자동 라벨링), s1 1차 라벨. 결정: GRID는 클립 단위 + 고정 기준값, 사람 단위 분할, 불완전 깜빡임도 라벨링

@@ -13,7 +13,8 @@ class BlinkDetector:
 
     def __init__(self, fps, base_sec=10.0, warmup_sec=3.0,
                  k_close=0.75, k_open=0.85, max_close_sec=0.5,
-                 min_speed=None, fixed_base=None):         # ★ 옵션 2개 추가
+                 min_speed=None, fixed_base=None,
+                 k_incomplete=0.35):                     # ★ 불완전 기준 (D3 후보 35%)
         self.fps = fps                                     # ★ 속도 계산에 필요 (프레임 → 초)
         self.k_close = k_close                      # 닫힘 진입: EAR < 기준값 × 0.75
         self.k_open = k_open                        # 열림 복귀: EAR > 기준값 × 0.85
@@ -23,6 +24,7 @@ class BlinkDetector:
         self.min_speed = min_speed                  # ★ None 이면 속도 필터 끔 (v1/v2)
         self.fixed_base = fixed_base                # ★ None 이면 중앙값 기준값 (기존 방식)
         self.hist = deque(maxlen=4)                 # ★ 최근 4프레임 EAR (닫히기 직전 값 찾기용)
+        self.k_incomplete = k_incomplete            # ★ 최소 EAR ≥ 기준값 × 0.35 이면 불완전
 
         self.state = "OPEN"
         self.base = None                            # 기준값 (평소 EAR), 아직 없으면 None
@@ -34,6 +36,7 @@ class BlinkDetector:
         self.n_long = 0                             # 너무 길어서 버린 횟수
         self.n_lost = 0                             # 닫힘 중 얼굴을 놓쳐 취소한 횟수
         self.n_slow = 0                             # ★ 너무 느려서 버린 횟수
+        self.n_incomplete = 0                       # ★ 불완전 깜빡임 수
 
     def update(self, n, ear):
         """n: 프레임 번호(0부터), ear: float 또는 nan
@@ -78,11 +81,15 @@ class BlinkDetector:
                 if self.min_speed is not None and speed < self.min_speed:
                     self.n_slow += 1                # ★ 천천히 내려간 것 → 깜빡임 아님
                     return None
+                ratio = self.min_ear / self.base    # 작을수록 깊게 감음 (0 ≈ 완전히 감음)
+                incomplete = ratio >= self.k_incomplete   # ★ 덜 감았으면 True
                 event = {"start": self.start, "end": n - 1,
                          "min_ear": self.min_ear, "base": self.base,
-                         "ratio": self.min_ear / self.base,   # 작을수록 깊게 감음
-                         "speed": speed}                       # ★ 분석용으로 같이 저장
+                         "ratio": ratio, "speed": speed,
+                         "incomplete": incomplete}             # ★
                 self.events.append(event)
+                if incomplete:
+                    self.n_incomplete += 1
                 return event
             if n - self.start + 1 > self.max_close: # 0.5초 넘게 닫힘 -> Blink x
                 self.state = "WAIT"
@@ -135,7 +142,8 @@ if __name__ == "__main__":
           f"얼굴 놓쳐 취소 {bd.n_lost}")
     if len(ratios) > 0:
         print(f"최소EAR/기준값 비율: 평균 {ratios.mean():.2f} | 최소 {ratios.min():.2f} | "
-              f"최대 {ratios.max():.2f} | 0.5 이상(얕은 깜빡임 후보) {np.sum(ratios >= 0.5)}회")
+              f"최대 {ratios.max():.2f} | 불완전(≥ {bd.k_incomplete}) {bd.n_incomplete}회 "
+              f"= {bd.n_incomplete / len(bd.events) * 100:.0f}%")
 
     # 그래프: EAR, 두 임계값, 검출된 깜빡임 구간(빨간 띠)
     t = np.arange(n) / FPS
