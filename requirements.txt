@@ -4,4 +4,5 @@ opencv-contrib-python==5.0.0.93   # 서버와 같은 OpenCV 5.0, imshow 가능�
 mediapipe==1.2.3
 numpy
 matplotlib
+pillow                            # 화면에 한글 글자 (src/ui.py)
 # 2단계(CNN 추론)에서 추가: tensorflow

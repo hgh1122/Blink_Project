@@ -6,9 +6,6 @@ import cv2 as cv
 import mediapipe as mp
 from mediapipe.tasks import python as mpt
 from mediapipe.tasks.python import vision
-# 맞음
-from mediapipe.tasks import python as mpt
-from mediapipe.tasks.python import vision
 
 # 이 파일(src/face_eye.py) 기준으로 한 칸 위 폴더의 models/  → 실행 위치와 무관
 MODEL_PATH = Path(__file__).parent.parent / "models" / "face_landmarker.task"
@@ -39,7 +36,8 @@ class FaceEyeDetector:
         pts = np.array([[p.x * w, p.y * h] for p in lms], dtype=np.float32)  # 0~1 → 픽셀
         blend = {c.category_name: c.score for c in result.face_blendshapes[0]
                  if c.category_name in ("eyeBlinkLeft", "eyeBlinkRight")}
-        return {"right": pts[RIGHT_EYE], "left": pts[LEFT_EYE], "blend": blend}
+        return {"right": pts[RIGHT_EYE], "left": pts[LEFT_EYE], "blend": blend,
+                "all": pts}                                     # 478점 전체 (화면의 얼굴 그물망용)
 
     def close(self):
         self.landmarker.close()
