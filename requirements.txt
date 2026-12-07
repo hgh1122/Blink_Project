@@ -5,4 +5,4 @@ mediapipe==1.2.3
 numpy
 matplotlib
 pillow                            # 화면에 한글 글자 (src/ui.py)
-# 2단계(CNN 추론)에서 추가: tensorflow
+# CNN 학습·비교(train/, eval/eval_cnn.py)에만 필요: tensorflow  (main.py 실행에는 없어도 됨)

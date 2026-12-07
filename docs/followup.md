@@ -142,8 +142,42 @@ uv run python main.py --fps 25 --save outputs/demo.mp4 --alert_window 60
 - Talking Face 기대 출력 마지막 줄: `불완전 3회 (5%, 기준 ≥ 0.35) | 연속 깜빡임 분할 0회 | 휴식 알림 0회` (평소 수준이라 알림 없음이 정상)
 - 화면 예시: `docs/figures/slides/ui_screen_talkingface.png`(실제), `ui_example_alert_mesh.png`(알림·그물망 예시, 수치는 예시 값)
 
-## 5. 다음 할 일 (plan.md와 같음)
+## 5. CNN — 규칙(EAR) vs CNN (2026-12-07) — 새 파일
+
+### 새 파일
+| 파일 | 하는 일 |
+|---|---|
+| `src/eye_patch.py` | 눈 점 6개 → 32×32 흑백 눈 사진 (실시간에서도 같은 함수 사용) |
+| `train/make_eye_crops.py` | 영상의 모든 프레임에서 두 눈 사진 + EAR 저장 (`outputs/eye_crops/`) |
+| `train/train_eye_cnn.py` | Eyeblink8 라벨로 CNN 학습 → `models/eye_cnn.keras` |
+| `eval/eval_cnn.py` | 처음 보는 사람(Talking Face, GRID)에서 EAR vs CNN 비교 |
+
+### 핵심 개념 (발표에서 설명할 것)
+- **입력 만들기 (교재 3장 연결)**: 두 눈꼬리 가운데를 중심으로 눈 너비 × 1.6 정사각형을 자르고 → 흑백 → 32×32 → **히스토그램 평활화**(`cv.equalizeHist`, 조명 차이 줄이기). 왼눈은 좌우 반전해서 오른눈처럼 만들어 한 모델로 처리.
+- **모델 (교재 8장, cnn_base 구조 확장)**: Conv(32)→Pool→Conv(64)→Pool→Conv(128)→Pool→Dense(128)→Dropout(0.5)→sigmoid(감았을 확률). 32 → 16 → 8 → 4로 줄어듦.
+- **데이터**: Eyeblink8 정답 파일에 프레임마다 사람이 표시한 "두 눈 완전히 감김(C)"을 감음, 깜빡임에서 3프레임 이상 떨어진 프레임을 뜸으로 씀. 뜸이 훨씬 많아서 감음의 3배만 뽑음(불균형 완화).
+- **공정한 비교**: 학습은 Eyeblink8만, 평가는 **한 번도 안 본 사람**(Talking Face, GRID 7명). 깜빡임 검출은 같은 상태 머신에 EAR 대신 CNN 출력만 바꿔 넣음.
+- **결과**: 프레임 단위 균형 정확도 0.994(EAR) vs 0.995(CNN), Talking Face 깜빡임 F1 0.948 vs 0.950 → 거의 같음. GRID에서는 CNN이 잘못 잡음 31건(EAR 3건): 아래를 보거나 고개를 숙여 눈꺼풀이 내려온 사진을 감음으로 봄 (`docs/figures/slides/cnn_examples.png` 아래 줄).
+- **왜 기본은 규칙 방식?**: 비슷한 성능에 계산이 가볍고(CNN은 프레임당 +7.8 ms), 불완전 깊이(EAR 비율)를 바로 줌. CNN은 "감았나/안 감았나"만 배워서 "얼마나 감았나"는 모름.
+- 발표 질문 대비: "GRID 정답이 EAR 쪽에 유리하지 않나?" → 맞음, 그래서 사람이 만든 공식 라벨(Talking Face, Eyeblink8)에서도 비교했고 거기서는 CNN이 같거나 약간 나음.
+
+### Python/Keras 포인트
+- `p[idx].reshape(-1, 32, 32)` — (프레임, 2눈, 32, 32) → (프레임×2, 32, 32): 두 눈을 각각 한 장으로 펼침
+- `[..., None]` — 맨 뒤에 채널 축 추가 (N, 32, 32) → (N, 32, 32, 1). Keras Conv2D 입력 모양
+- `layers.RandomTranslation`, `RandomContrast` — 학습할 때만 동작, 예측 때는 그대로 통과
+- `EarlyStopping(patience=5, restore_best_weights=True)` — 검증 손실이 5에폭 동안 안 좋아지면 멈추고 가장 좋았던 가중치로 되돌림
+- `model.predict(x).reshape(-1, 2).mean(axis=1)` — 두 눈의 감음 확률 평균
+
+### 확인 (TensorFlow 필요: `uv pip install tensorflow`, 시간이 걸림)
+```
+uv run python -m train.make_eye_crops        # Eyeblink8·Talking Face 전체 프레임 → 20분 정도
+uv run python -m train.train_eye_cnn         # 학습 몇 분, 검증 정확도 약 0.999
+uv run python -m eval.eval_cnn               # 결과 표 (results.md 1-7과 같아야 함)
+```
+- 학습된 모델 `models/eye_cnn.keras`는 저장소에 있으니 학습을 다시 안 해도 평가만 돌릴 수 있음
+
+## 6. 다음 할 일 (plan.md와 같음)
 1. Windows에서 실제 실행 확인 (`--show`, 한글, `m` 키)
 2. 웹캠 (`CAP_DSHOW` 안 되면 `CAP_MSMF`·기본 백엔드)
-3. 내 영상: 평소 1분 + 반만 감기 30초 (+ 화면 집중 5분) → 1단계 완료 기준, X 독립 검증, 알림 시연
-4. CNN (2단계), 발표 자료
+3. 내 영상: 평소 1분 + 반만 감기 30초 (+ 화면 집중 5분) → 1단계 완료 기준, X 독립 검증, 알림 시연, 내 영상에서도 규칙 vs CNN
+4. 발표 자료, README·제출 정리
