@@ -52,7 +52,7 @@
     - Python 3.12, OpenCV 5.0.0 contrib headless, TF 2.21 + Keras 3 (RTX 5090 ×2), MediaPipe 1.2.3
   - MediaPipe 1.2.3에는 `mp.solutions`가 없다 → `mediapipe.tasks.python.vision.FaceLandmarker` + `models/face_landmarker.task` 사용
   - 웹캠은 OpenCV 5.0 `CAP_DSHOW`로 안 열림(보류 중). 당분간 휴대폰 녹화 영상(`samples/`)으로 개발
-  - `main.py`는 `--source 0`(웹캠) / `--source 영상경로`(파일), `--show`(화면), `--save`(결과 영상) 를 받는다.
+  - `main.py`는 `--source 0`(웹캠) / `--source 영상경로`(파일), `--show`(기본 켬)·`--no-show`, `--save`(결과 영상) 를 받는다.
 - 서버에는 웹캠과 화면이 없으므로 `cv.imshow`·`VideoCapture(0)`는 서버에서 실행하지 않는다.
 - 웹캠 PC 작업 루트: `C:\Users\HGH\Documents\cv_ghhan` (서버 저장소를 clone해서 사용, 한글 경로 금지)
 - 웹캠 PC 기존 가상환경: `final_turm_test\.venv` (Python 3.14, TensorFlow 2.22rc0, Keras 3) → 서버와 맞추려면 3.12 가상환경 권장

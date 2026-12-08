@@ -216,8 +216,19 @@ uv run python -m eval.eval_blinklinmult
   uv run python main.py                                   # 웹캠
   uv run python main.py --source 1                        # 다른 카메라 (리얼센스 RGB 등)
   uv run python main.py --backend msmf                    # 웹캠이 안 열릴 때 (dshow 도 시도)
-  uv run python main.py --source data/talking_face/talkingFace/talking.avi --fps 25 --show
+  uv run python main.py --source data/talking_face/talkingFace/talking.avi --fps 25
   ```
+- **화면 표시가 기본** (12-08): `--show` 를 안 줘도 창이 뜸. 화면 없는 서버에서는 `--no-show`
+  (`argparse.BooleanOptionalAction` = `--show`/`--no-show` 두 개를 자동으로 만들어 줌). 깜빡 잊고 서버에서 켜도
+  `cv.imshow` 오류를 잡아서 표시만 끄고 계속 처리함.
+- **fps 자동 측정** (12-08, `measure_fps()`): 우선순위 `--fps 직접 지정 > 측정값 > 파일 기록값 > 30`. 시작할 때
+  `기록 fps 30.0 | 측정 fps 29.7 | 사용 fps 29.7 (측정)` 처럼 출력됨.
+  - 영상 파일: 앞 60프레임의 영상 내 시각(`CAP_PROP_POS_MSEC`) 간격의 **중앙값** → fps, 그다음 `CAP_PROP_POS_FRAMES=0`으로 되감기.
+    휴대폰 영상(mp4)은 프레임 시각이 실제로 기록돼 있어서 이 방법이 맞음.
+  - 웹캠: 30프레임 읽는 데 걸린 실제 시간 → fps. 이 값으로 깜빡임 길이(초) 판정과 `--record` 저장 fps를 맞춤
+    (예전엔 드라이버가 알려 준 30으로 저장돼서 다시 볼 때 빨리 재생될 수 있었음).
+  - **한계: avi 는 프레임 시각을 헤더 fps로 계산**해서 측정해도 헤더값과 같게 나옴. 그래서 헤더가 틀린
+    `talking.avi`(헤더 30, 실제 25)는 측정으로 못 잡음 → 여전히 `--fps 25` 필요 (라벨 시각 간격 0.04s로 확인한 값).
 - 웹캠이 안 열리면 기본 방식 → msmf → dshow 순서로 **자동으로 다시 시도**함.
 - **웹캠은 실제 흐른 시간으로 계산**: 영상 파일은 프레임 번호 ÷ fps가 곧 시간이지만, 웹캠은 실제 fps가 들쭉날쭉(예: 30이라고 해도 20~25)이라 프레임 번호로 계산하면 분당 횟수가 틀어짐 → `time.perf_counter()`로 흐른 시간을 씀.
 - **정답 만들기용 녹화**: `--record samples/me_1min.mp4`
@@ -225,7 +236,7 @@ uv run python -m eval.eval_blinklinmult
   - 녹화 중 깜빡일 때마다 **b 키** → `samples/me_1min.blinks.csv`에 (프레임, 초) 기록 = 직접 센 정답
   - 1단계 완료 기준("1분 동안 직접 센 횟수와 거의 일치")을 이걸로 확인
 - 남은 하드코딩 경로는 `src/blink.py`, `src/face_eye.py`의 **단독 테스트**(`if __name__ == "__main__":` 아래)뿐 — 테스트용 고정 영상이라 그대로 둠.
-- 참고: 녹화 파일의 fps는 카메라가 알려 준 값으로 저장되므로, 실제 처리 속도가 더 느리면 다시 볼 때 빨리 재생될 수 있음 (끝날 때 출력되는 평균 FPS 확인).
+- 참고: 녹화 파일은 시작 때 측정한 웹캠 fps로 저장됨. 처리(얼굴 찾기)가 그보다 느리면 프레임이 빠질 수 있으니 끝날 때 출력되는 평균 FPS가 측정 fps와 비슷한지 확인.
 
 ## 8. 다음 할 일 (plan.md와 같음)
 1. Windows에서 실제 실행 확인 (`--show`, 한글, `m` 키)

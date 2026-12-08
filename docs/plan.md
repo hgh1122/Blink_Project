@@ -53,7 +53,7 @@ GitHub  https://github.com/hgh1122/Blink_Project.git (private, origin, 브랜치
 
 - **작업 시작 전 `git pull`, 끝나면 커밋·`git push`.** pull 없이 두 PC에서 같은 파일을 고치면 충돌난다.
 - 확인된 버전 (Windows, 2026-11-28): Python 3.12.16 / OpenCV 5.0.0 (`opencv-contrib-python==5.0.0.93`) / numpy 2.5.5 / mediapipe 1.2.3 / matplotlib 3.11.2. `mp.solutions` 없음 → Tasks API.
-- 서버 Docker: `docker compose exec blink python ...` (Python 3.12, OpenCV 5.0.0, MediaPipe 1.2.3, TF 2.21 GPU). 서버엔 화면이 없으므로 `--show` 없이 실행.
+- 서버 Docker: `docker compose exec blink python ...` (Python 3.12, OpenCV 5.0.0, MediaPipe 1.2.3, TF 2.21 GPU). 서버엔 화면이 없으므로 `--no-show` 로 실행 (12-08부터 화면 표시가 기본).
 - 웹캠: OpenCV 5.0 `CAP_DSHOW`로 안 열림 (보류). 지금은 공개 데이터 영상으로 개발.
 
 ### 2-1. 새 PC 셋업 (Windows, 경로에 한글·OneDrive 없는 곳)
@@ -118,7 +118,7 @@ main.py    face_eye.py       openness.py      blink.py         blink.py       ui
 **교재 10.3 예제와의 차별점:** 교재는 얼굴 그물망을 그리는 데서 끝난다. 여기서 MediaPipe는 ①뿐이고 핵심은 ②~④(점 → 숫자 → 시간 축 판정 → 통계)와 정답 데이터로 한 정량 평가.
 
 ### 3-1. 현재 코드 요약 (사용자가 손코딩, 동작 확인됨)
-- `main.py`: `python main.py [--source 경로|0] [--show] [--fps 25] [--delay ms] [--plot]`
+- `main.py`: `python main.py [--source 경로|0] [--no-show] [--fps 25] [--delay ms] [--plot]` — 인자 없으면 터미널 메뉴, 화면 표시 기본, fps 자동 측정(`measure_fps`, avi 헤더 오류는 못 잡음 → talking.avi 는 `--fps 25`)
   - 함수: `parse_args()`, `open_source(source)`, `main()`. 루프에서 `det.detect(frame, ts_ms)` → `openness(out)` → 눈 점·EAR 글자 그리기, `ears` 리스트(얼굴 없으면 `np.nan`)
   - `ts_ms = int(n * 1000 / fps)` (n 증가 전, 첫 프레임 0ms). `fps = args.fps or src_fps or 30.0`
   - `--show` 중 `space` 일시정지, 정지 중 아무 키 = 한 프레임 넘기기, `q` 종료

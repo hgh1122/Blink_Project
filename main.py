@@ -28,9 +28,10 @@ def parse_args():
     p.add_argument("--record", default="",
                    help="웹캠 원본(표시 없이)을 영상으로 저장 + b 키로 누른 깜빡임 시각을 .csv 로 저장. "
                         "예: samples/me_1min.mp4")
-    p.add_argument("--show", action="store_true", help="화면에 표시")
+    p.add_argument("--show", action=argparse.BooleanOptionalAction, default=True,
+                   help="화면에 표시 (기본 켬). 화면 없는 서버에서는 --no-show")
     p.add_argument("--fps", type=float, default=0,
-                   help="실제 fps (0=영상 기록값 사용). talking.avi 는 25")
+                   help="fps 직접 지정 (0=자동 측정). 파일 정보가 틀린 영상만 지정. talking.avi 는 25")
     p.add_argument("--delay", type=int, default=1,
                    help="프레임 사이 대기 ms (1=최대속도, 0=원래 속도 자동, 40=25fps 원래 속도, 200=느리게)")
     p.add_argument("--plot", action="store_true",
@@ -105,26 +106,52 @@ def open_source(source, backend="auto"):
     return cap
 
 
+def measure_fps(cap, live, n=60):
+    """실제 fps 를 측정한다. 실패하면 0 을 돌려준다.
+    - 영상 파일: 앞 n 프레임의 시각(ms)을 읽어 프레임 간격의 중앙값으로 계산 → 처음으로 되감기
+      (휴대폰 영상은 fps 가 조금씩 흔들려서 기록값보다 실제 시각이 정확함)
+    - 웹캠: n 프레임을 읽는 데 걸린 실제 시간으로 계산 (드라이버가 알려 주는 값은 자주 틀림)
+    """
+    if live:
+        cap.read()                                  # 첫 프레임은 카메라 켜는 시간이 섞여서 버림
+        t0 = time.perf_counter()
+        got = sum(cap.read()[0] for _ in range(n // 2))   # 웹캠은 약 1초만 (True 는 1로 더해짐)
+        dt = time.perf_counter() - t0
+        return got / dt if got > 0 and dt > 0 else 0.0
+    ts = []
+    for _ in range(n):
+        if not cap.read()[0]:
+            break
+        ts.append(cap.get(cv.CAP_PROP_POS_MSEC))    # 이 프레임이 영상에서 나오는 시각(ms)
+    cap.set(cv.CAP_PROP_POS_FRAMES, 0)              # 측정에 쓴 프레임을 다시 처음부터 처리하도록 되감기
+    d = np.diff(ts)                                 # 이웃 프레임 시각 차이 (len n-1)
+    d = d[d > 0]                                    # 시각 정보가 없는 영상은 0 이 나옴 → 제외
+    return 1000.0 / float(np.median(d)) if len(d) >= 5 else 0.0
+
+
 # ---------- 블록 4: 메인 루프 ----------
 def main():
     args = parse_args()
     if args.source is None:                         # 인자를 안 주면 터미널에서 고르기
         args.source = choose_source()
         if not args.source.isdigit():
-            args.show = True                        # 메뉴로 고른 영상은 화면에 바로 보여 줌
             if args.delay == 1:
                 args.delay = 0                      # 0 = 아래에서 영상 fps 에 맞춰 재생 속도 자동 설정
     cap = open_source(args.source, args.backend)
     live = args.source.isdigit()                    # 웹캠이면 실제 시간 기준, 영상 파일이면 프레임 번호 기준
-    if live:
-        args.show = True                            # 웹캠은 화면이 있어야 의미가 있음
+    if live and not args.show:
+        print("웹캠은 화면이 있어야 해서 --no-show 를 무시하고 화면을 켭니다")
+        args.show = True
 
-    src_fps = cap.get(cv.CAP_PROP_FPS)
+    src_fps = cap.get(cv.CAP_PROP_FPS)              # 파일·드라이버에 적힌 값 (틀릴 수 있음)
     n_total = int(cap.get(cv.CAP_PROP_FRAME_COUNT))
-    fps = args.fps or src_fps or 30.0               # 0 이 아닌 첫 값
+    meas_fps = 0.0 if args.fps else measure_fps(cap, live)   # --fps 를 줬으면 측정 생략
+    fps = args.fps or meas_fps or src_fps or 30.0   # 0 이 아닌 첫 값: 직접 지정 > 측정 > 기록값 > 30
+    how = "직접 지정" if args.fps else ("측정" if meas_fps else "기록값")
     if args.delay == 0:
         args.delay = max(1, int(1000 / fps))        # 원래 속도로 재생 (처리 시간만큼은 더 느려질 수 있음)
-    print(f"입력: {args.source} | 기록 fps {src_fps:.1f} | 사용 fps {fps:.1f} | 총 프레임 {n_total}")
+    print(f"입력: {args.source} | 기록 fps {src_fps:.1f} | 측정 fps {meas_fps:.1f} "
+          f"| 사용 fps {fps:.1f} ({how}) | 총 프레임 {n_total}")
 
     det = FaceEyeDetector()                         # 모델 로드는 루프 밖에서 한 번만
     bd = BlinkDetector(fps, **BLINK_PARAMS)         # NEW: dict 를 이름=값 인자로 풀어서 전달
@@ -195,7 +222,12 @@ def main():
                                         (view.shape[1], view.shape[0]))   # (가로, 세로) 순서
             writer.write(view)
         if args.show:
-            cv.imshow("blink monitor (q: quit, space: pause, m: mesh, b: mark blink)", view)
+            try:
+                cv.imshow("blink monitor (q: quit, space: pause, m: mesh, b: mark blink)", view)
+            except cv.error:                        # 화면 없는 서버: 끄고 계속 (결과는 터미널·파일로)
+                print("화면을 열 수 없어 표시를 끕니다 (서버에서는 --no-show 를 쓰세요)")
+                args.show = False
+                continue
             key = cv.waitKey(0 if paused else args.delay) & 0xFF
             if key == ord("b"):
                 marks.append((idx, round(t_sec, 3)))   # 직접 센 깜빡임 (정답 만들기용)
