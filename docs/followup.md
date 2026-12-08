@@ -276,6 +276,9 @@ uv run python -m eval.eval_blinklinmult
   - `detect` 가 큼 → CPU 가 느림 (MediaPipe). 노트북 전원 연결·고성능 모드
   - `draw`/`show` 가 큼 → 화면 그리기. `m`(그물망) 끄기
 
+- **영상 재생 속도 맞추기** (12-08 저녁): 노트북 결과 `read 0.5 | detect 4.5 | draw 2.4 | show 39.2` → 실제 처리는 7.4ms(약 135fps 가능)이고 show 39ms 는 대부분 `waitKey(33)` 으로 **일부러 기다린 시간**. 그런데 고정 33ms 를 기다리면 처리 시간 7ms 가 더해져 30fps 영상이 21fps 로 느리게 재생됨 → 이제 **1프레임 시간(1000/fps)에서 이번 프레임 처리에 쓴 시간을 뺀 만큼만** 기다림 (`realtime`, `t_frame`). 25fps 영상 확인: 25.2fps
+  - talking.avi 는 헤더가 30fps 라서(실제 25) 메뉴로 고르면 30으로 판정됨 → 결과가 `--fps 25` 와 조금 다름(불완전 4회 vs 3회). 평가 수치는 `--fps 25` 기준
+
 ## 8. 다음 할 일 (plan.md와 같음)
 1. Windows에서 실제 실행 확인 (`--show`, 한글, `m` 키)
 2. 웹캠 (`CAP_DSHOW` 안 되면 `CAP_MSMF`·기본 백엔드)

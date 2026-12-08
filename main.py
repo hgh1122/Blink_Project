@@ -164,8 +164,9 @@ def main():
     meas_fps = 0.0 if args.fps else measure_fps(cap, live)   # --fps 를 줬으면 측정 생략
     fps = args.fps or meas_fps or src_fps or 30.0   # 0 이 아닌 첫 값: 직접 지정 > 측정 > 기록값 > 30
     how = "직접 지정" if args.fps else ("측정" if meas_fps else "기록값")
+    realtime = args.delay == 0 and not live         # 영상을 원래 속도로 재생할지 (웹캠은 원래 실시간)
     if args.delay == 0:
-        args.delay = max(1, int(1000 / fps))        # 원래 속도로 재생 (처리 시간만큼은 더 느려질 수 있음)
+        args.delay = 1
     print(f"입력: {args.source} | 기록 fps {src_fps:.1f} | 측정 fps {meas_fps:.1f} "
           f"| 사용 fps {fps:.1f} ({how}) | 총 프레임 {n_total}")
 
@@ -205,6 +206,7 @@ def main():
     T = {"read": 0.0, "detect": 0.0, "draw": 0.0, "show": 0.0}   # 단계별 누적 시간 (끝날 때 평균 출력)
     while True:
         tq = time.perf_counter()
+        t_frame = tq                                # 이번 프레임을 시작한 시각 (재생 속도 맞추기용)
         ret, frame = cap.read()
         T["read"] += time.perf_counter() - tq
         if not ret:
@@ -293,7 +295,10 @@ def main():
         if args.show:
             tq = time.perf_counter()
             cv.imshow(WIN, view)
-            key = cv.waitKey(0 if paused else args.delay) & 0xFF
+            wait = args.delay
+            if realtime:                            # 1프레임 시간(1000/fps ms)에서 처리에 쓴 시간을 빼고 기다림
+                wait = max(1, int(1000 / fps - (time.perf_counter() - t_frame) * 1000))
+            key = cv.waitKey(0 if paused else wait) & 0xFF
             T["show"] += time.perf_counter() - tq
             if cv.getWindowProperty(WIN, cv.WND_PROP_VISIBLE) < 1:   # 창 X 버튼 = q 와 같음
                 quit_now = True
@@ -322,7 +327,8 @@ def main():
         print(f"처리 {n}프레임 / {elapsed:.2f}s | 평균 FPS {n / elapsed:.1f} "
               f"| 프레임당 {elapsed / n * 1000:.2f} ms")
         print("단계별 평균 ms: " + " | ".join(f"{k} {v / n * 1000:.1f}" for k, v in T.items())
-              + "  (read 가 크면 카메라가 느린 것, detect 가 크면 CPU 가 느린 것)")
+              + "  (read 가 크면 카메라가 느린 것, detect 가 크면 CPU 가 느린 것, "
+              "영상 원래 속도 재생이면 show 에 일부러 기다린 시간이 들어감)")
         if live:
             print(f"처리가 못 따라가 버린 카메라 프레임 {cap.n_drop}개")
     e = np.array(ears)
