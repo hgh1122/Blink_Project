@@ -30,11 +30,26 @@ def put_texts(img, items):
             cv.putText(img, text.encode("ascii", "ignore").decode(), (x, y + size),
                        cv.FONT_HERSHEY_SIMPLEX, size / 32, color, 1, cv.LINE_AA)
         return img
-    pil = Image.fromarray(cv.cvtColor(img, cv.COLOR_BGR2RGB))          # BGR → RGB
+    if not items:
+        return img
+    # 속도: 전체 이미지 대신 글자가 있는 사각형 영역만 PIL 로 변환 (변환이 그리기보다 훨씬 느림)
+    H, W = img.shape[:2]
+    boxes = []
+    for text, (x, y), size, _ in items:
+        x0, y0, x1, y1 = _font(size).getbbox(text)                       # 글자 크기 (x, y 기준 상대 좌표)
+        boxes.append((x + x0, y + y0, x + x1, y + y1))
+    bx0 = max(0, int(min(b[0] for b in boxes)) - 2)
+    by0 = max(0, int(min(b[1] for b in boxes)) - 2)
+    bx1 = min(W, int(max(b[2] for b in boxes)) + 2)
+    by1 = min(H, int(max(b[3] for b in boxes)) + 2)
+    if bx1 <= bx0 or by1 <= by0:
+        return img
+    roi = img[by0:by1, bx0:bx1]                                         # 슬라이스 = 원본과 메모리 공유
+    pil = Image.fromarray(cv.cvtColor(roi, cv.COLOR_BGR2RGB))          # BGR → RGB
     draw = ImageDraw.Draw(pil)
     for text, (x, y), size, (b, g, r) in items:
-        draw.text((x, y), text, font=_font(size), fill=(r, g, b))       # PIL 은 RGB 순서
-    img[:] = cv.cvtColor(np.array(pil), cv.COLOR_RGB2BGR)               # 원래 배열에 덮어씀
+        draw.text((x - bx0, y - by0), text, font=_font(size), fill=(r, g, b))   # 영역 기준 좌표, PIL 은 RGB
+    roi[:] = cv.cvtColor(np.array(pil), cv.COLOR_RGB2BGR)               # 원본의 그 영역에 덮어씀
     return img
 
 

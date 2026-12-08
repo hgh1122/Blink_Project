@@ -12,6 +12,7 @@ from src.blink import BlinkDetector                                        # NEW
 from src.stats import BlinkStats
 from src.alert import RestAlert                                            # NEW: D4 휴식 알림
 from src.ui import Dashboard, draw_face, put_texts                         # 화면 패널·그물망
+from src.camera import CamReader, setup_webcam                               # NEW: 웹캠 읽기 스레드
 from src.session import (Session, draw_guide, draw_calib_bar, overlay_items,   # NEW: 화면 흐름
                          add_bar, draw_help, save_report)
 
@@ -106,6 +107,10 @@ def open_source(source, backend="auto"):
     if not cap.isOpened():
         raise SystemExit(f"입력을 열 수 없음: {source} (웹캠이면 --backend msmf 또는 dshow, "
                          f"다른 번호 --source 1 시도)")
+    if source.isdigit():
+        w, h, f = setup_webcam(cap)                 # 640x480, 30fps, MJPG 요청 (안 되는 카메라는 무시)
+        print(f"웹캠 설정: {w}x{h}, 카메라가 알려 준 fps {f:.0f}")
+        cap = CamReader(cap)                        # 읽기는 다른 스레드에서 (처리와 동시에)
     return cap
 
 
@@ -117,7 +122,7 @@ def measure_fps(cap, live, n=60):
       처리가 카메라보다 느리면 실제로 판정에 들어가는 속도는 처리 속도이므로 얼굴 찾기까지 포함해서 잰다.
     """
     if live:
-        tmp = FaceEyeDetector()                     # 측정 전용 (MediaPipe 시각이 본 루프와 섞이지 않게 따로 만듦)
+        tmp = FaceEyeDetector(blendshapes=False)                     # 측정 전용 (MediaPipe 시각이 본 루프와 섞이지 않게 따로 만듦)
         cap.read()                                  # 첫 프레임은 카메라 켜는 시간이 섞여서 버림
         got = 0
         t0 = time.perf_counter()
@@ -164,7 +169,7 @@ def main():
     print(f"입력: {args.source} | 기록 fps {src_fps:.1f} | 측정 fps {meas_fps:.1f} "
           f"| 사용 fps {fps:.1f} ({how}) | 총 프레임 {n_total}")
 
-    det = FaceEyeDetector()                         # 모델 로드는 루프 밖에서 한 번만
+    det = FaceEyeDetector(blendshapes=False)        # 모델 로드는 루프 밖에서 한 번만 (blendshape 안 씀)
     bd = BlinkDetector(fps, **BLINK_PARAMS)         # NEW: dict 를 이름=값 인자로 풀어서 전달
     stats = BlinkStats(window_sec=60)               # 화면 표시용: 최근 60초
     alert = RestAlert(window_sec=args.alert_window,                         # NEW: 알림 판단용 (기본 5분)
@@ -197,8 +202,11 @@ def main():
     k = 0                                           # 깜빡임 판정에 넣은 프레임 수 (BlinkDetector 프레임 번호)
     loop_t = deque(maxlen=30)                       # 최근 30프레임 시각 → 실제 루프 속도 (화면 그리기까지 포함)
     t0 = time.perf_counter()
+    T = {"read": 0.0, "detect": 0.0, "draw": 0.0, "show": 0.0}   # 단계별 누적 시간 (끝날 때 평균 출력)
     while True:
+        tq = time.perf_counter()
         ret, frame = cap.read()
+        T["read"] += time.perf_counter() - tq
         if not ret:
             break
         idx = n                                     # 이번 프레임 번호 (0부터)
@@ -218,7 +226,9 @@ def main():
         fh, fw = frame.shape[:2]
         loop_t.append(time.perf_counter())
 
+        tq = time.perf_counter()
         out = det.detect(frame, ts_ms)
+        T["detect"] += time.perf_counter() - tq
         st = sess.update(out, t_sec, fw, fh)        # NEW: 화면 흐름 상태 갱신
         if st["recal"]:                             # 처음 시작 또는 오래 비웠다 돌아옴 → 기준값 다시 측정
             if len(loop_t) >= 10:                   # 얼굴 맞추는 동안 잰 실제 루프 속도로 판정기 fps 를 맞춤
@@ -250,6 +260,7 @@ def main():
         msg = alert.update(t_act) if sess.phase == "RUN" else None   # 알림 문구 (없으면 None)
 
         # 화면 = 원본(+가이드/눈 점) + 아래 패널(그래프·수치) + 맨 아래 버튼 줄 (+ 도움말)
+        tq = time.perf_counter()
         if args.show or args.save:
             calib = None
             if sess.phase == "RUN" and bd.base is None:              # 기준값 재는 중 (처음 3초)
@@ -261,7 +272,8 @@ def main():
                 if calib is not None:
                     draw_calib_bar(frame, calib)
             put_texts(frame, overlay_items(sess, frame.shape, calib))
-            proc_fps = n / (time.perf_counter() - t0)
+            proc_fps = ((len(loop_t) - 1) / (loop_t[-1] - loop_t[0])   # 최근 30프레임 속도
+                        if len(loop_t) >= 2 else 0.0)
             view = dash.render(frame, {
                 "rate": rate, "inc": inc, "total": stats.total, "n_inc": stats.total_incomplete,
                 "state": bd.state, "proc_fps": proc_fps, "mesh": mesh, "alert": msg,
@@ -270,6 +282,7 @@ def main():
             view = add_bar(sess, view, live)
             if sess.help:
                 view = draw_help(view)
+        T["draw"] += time.perf_counter() - tq
 
         if args.save:                                # NEW: 시연 영상 저장
             if writer is None:
@@ -278,8 +291,10 @@ def main():
                                         (view.shape[1], view.shape[0]))   # (가로, 세로) 순서
             writer.write(view)
         if args.show:
+            tq = time.perf_counter()
             cv.imshow(WIN, view)
             key = cv.waitKey(0 if paused else args.delay) & 0xFF
+            T["show"] += time.perf_counter() - tq
             if cv.getWindowProperty(WIN, cv.WND_PROP_VISIBLE) < 1:   # 창 X 버튼 = q 와 같음
                 quit_now = True
                 break
@@ -306,6 +321,10 @@ def main():
     if n > 0:
         print(f"처리 {n}프레임 / {elapsed:.2f}s | 평균 FPS {n / elapsed:.1f} "
               f"| 프레임당 {elapsed / n * 1000:.2f} ms")
+        print("단계별 평균 ms: " + " | ".join(f"{k} {v / n * 1000:.1f}" for k, v in T.items())
+              + "  (read 가 크면 카메라가 느린 것, detect 가 크면 CPU 가 느린 것)")
+        if live:
+            print(f"처리가 못 따라가 버린 카메라 프레임 {cap.n_drop}개")
     e = np.array(ears)
     if np.any(~np.isnan(e)):
         print(f"EAR 평균 {np.nanmean(e):.3f} | 최소 {np.nanmin(e):.3f} | "

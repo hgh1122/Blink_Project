@@ -16,12 +16,12 @@ LEFT_EYE = [362, 385, 387, 263, 373, 380]   # 촬영된 사람의 왼쪽 눈
 
 # ---------- 블록 2: 검출기 클래스 ----------
 class FaceEyeDetector:
-    def __init__(self, model_path=MODEL_PATH):
+    def __init__(self, model_path=MODEL_PATH, blendshapes=True):
         opts = vision.FaceLandmarkerOptions(
             base_options=mpt.BaseOptions(model_asset_path=str(model_path)),
             running_mode=vision.RunningMode.VIDEO,  # 연속 프레임용 (앞 프레임 결과로 추적)
             num_faces=1,                            # 화면 사용자 1명만
-            output_face_blendshapes=True)           # eyeBlink 점수 (비교용 기준선)
+            output_face_blendshapes=blendshapes)    # eyeBlink 점수 (평가 비교용). main.py 는 안 써서 끔 (조금 빨라짐)
         self.landmarker = vision.FaceLandmarker.create_from_options(opts)
         
     def detect(self, frame_bgr, timestamp_ms):
@@ -34,8 +34,8 @@ class FaceEyeDetector:
             return None
         lms = result.face_landmarks[0]                          # 첫 번째 얼굴의 점 목록
         pts = np.array([[p.x * w, p.y * h] for p in lms], dtype=np.float32)  # 0~1 → 픽셀
-        blend = {c.category_name: c.score for c in result.face_blendshapes[0]
-                 if c.category_name in ("eyeBlinkLeft", "eyeBlinkRight")}
+        blend = {c.category_name: c.score for c in (result.face_blendshapes or [[]])[0]
+                 if c.category_name in ("eyeBlinkLeft", "eyeBlinkRight")}   # 끈 경우 빈 dict
         return {"right": pts[RIGHT_EYE], "left": pts[LEFT_EYE], "blend": blend,
                 "all": pts}                                     # 478점 전체 (화면의 얼굴 그물망용)
 
