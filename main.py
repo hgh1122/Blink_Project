@@ -1,5 +1,6 @@
 # ---------- 블록 1: import, 설정 ----------
 import argparse
+from collections import deque
 import time
 from pathlib import Path
 import numpy as np
@@ -10,7 +11,9 @@ from src.openness import openness
 from src.blink import BlinkDetector                                        # NEW
 from src.stats import BlinkStats
 from src.alert import RestAlert                                            # NEW: D4 휴식 알림
-from src.ui import Dashboard, draw_face                                    # NEW: 화면 패널·그물망
+from src.ui import Dashboard, draw_face, put_texts                         # 화면 패널·그물망
+from src.session import (Session, draw_guide, draw_calib_bar, overlay_items,   # NEW: 화면 흐름
+                         add_bar, draw_help, save_report)
 
 # 깜빡임 판정 설정 v4 = v2 + 닫힘 속도 필터(v3) + 연속 깜빡임 분할 (근거: docs/results.md 1-1 ~ 1-6)
 BLINK_PARAMS = {"k_close": 0.75, "k_open": 0.80, "max_close_sec": 0.7, "min_speed": 1.5,
@@ -110,13 +113,21 @@ def measure_fps(cap, live, n=60):
     """실제 fps 를 측정한다. 실패하면 0 을 돌려준다.
     - 영상 파일: 앞 n 프레임의 시각(ms)을 읽어 프레임 간격의 중앙값으로 계산 → 처음으로 되감기
       (휴대폰 영상은 fps 가 조금씩 흔들려서 기록값보다 실제 시각이 정확함)
-    - 웹캠: n 프레임을 읽는 데 걸린 실제 시간으로 계산 (드라이버가 알려 주는 값은 자주 틀림)
+    - 웹캠: 읽기 + 얼굴 찾기를 n/2 번 하는 데 걸린 실제 시간으로 계산.
+      처리가 카메라보다 느리면 실제로 판정에 들어가는 속도는 처리 속도이므로 얼굴 찾기까지 포함해서 잰다.
     """
     if live:
+        tmp = FaceEyeDetector()                     # 측정 전용 (MediaPipe 시각이 본 루프와 섞이지 않게 따로 만듦)
         cap.read()                                  # 첫 프레임은 카메라 켜는 시간이 섞여서 버림
+        got = 0
         t0 = time.perf_counter()
-        got = sum(cap.read()[0] for _ in range(n // 2))   # 웹캠은 약 1초만 (True 는 1로 더해짐)
+        for i in range(n // 2):                     # 약 1초
+            ok, f = cap.read()
+            if ok:
+                tmp.detect(f, i * 40)
+                got += 1
         dt = time.perf_counter() - t0
+        tmp.close()
         return got / dt if got > 0 and dt > 0 else 0.0
     ts = []
     for _ in range(n):
@@ -159,16 +170,32 @@ def main():
     alert = RestAlert(window_sec=args.alert_window,                         # NEW: 알림 판단용 (기본 5분)
                       personal_sec=min(120.0, args.alert_window))
     dash = Dashboard(fps)                                                   # NEW: 아래 패널
+    sess = Session(live)                            # NEW: 대기 → 얼굴 맞추기 → 감지 ↔ 일시정지 → 분석
     mesh = args.mesh
     writer = None
-    ears = []                                       # 프레임별 평균 EAR (얼굴 없으면 nan)
-    paused = False                                  # 스페이스로 일시정지 토글
-    flash_until = -1                                # 이 프레임 번호까지 깜빡임 글자 표시
+    ears = []                                       # 감지한 프레임의 평균 EAR (얼굴 없으면 nan)
+    t_list, r_list = [], []                         # 분석 화면용: 감지 시간(초), EAR/기준값
+    events = []                                     # 분석 화면용: (감지 시간, ratio, 불완전 여부)
+    paused = False                                  # 스페이스로 화면 멈춤 토글
+    flash_until = -1.0                              # 이 감지 시간까지 깜빡임 글자 표시
     flash_kind = 0                                  # 1 완전, 2 불완전
     rec = None                                      # --record: 원본 영상 저장
     marks = []                                      # --record: b 키로 표시한 깜빡임 (프레임, 초)
+    quit_now = False                                # q = 분석 없이 바로 끝
+    WIN = "blink monitor (H: help)"                 # 창 제목은 영문 (윈도우에서 한글 제목은 깨짐)
+    if args.show:
+        try:
+            cv.namedWindow(WIN, cv.WINDOW_AUTOSIZE)  # 창 크기 = 영상 크기 → 클릭 좌표 = 이미지 좌표
+            cv.setMouseCallback(WIN, sess.on_mouse)  # 클릭하면 sess.on_mouse 가 불림 (버튼용)
+        except cv.error:                            # 화면 없는 서버
+            print("화면을 열 수 없어 표시를 끕니다 (서버에서는 --no-show 를 쓰세요)")
+            args.show = False
+    if not args.show and live:
+        raise SystemExit("웹캠 모드는 화면이 필요합니다")
 
-    n = 0
+    n = 0                                           # 읽은 프레임 수
+    k = 0                                           # 깜빡임 판정에 넣은 프레임 수 (BlinkDetector 프레임 번호)
+    loop_t = deque(maxlen=30)                       # 최근 30프레임 시각 → 실제 루프 속도 (화면 그리기까지 포함)
     t0 = time.perf_counter()
     while True:
         ret, frame = cap.read()
@@ -186,34 +213,63 @@ def main():
                 rec = cv.VideoWriter(args.record, cv.VideoWriter_fourcc(*"mp4v"), fps,
                                      (frame.shape[1], frame.shape[0]))
             rec.write(frame)                        # 표시를 그리기 전 원본
+        if live:
+            frame = cv.flip(frame, 1)               # NEW: 거울처럼 좌우 반전 (가이드 방향 안내가 자연스러움)
+        fh, fw = frame.shape[:2]
+        loop_t.append(time.perf_counter())
 
         out = det.detect(frame, ts_ms)
-        if out is None:
-            avg = np.nan                            # 얼굴 없음
-        else:
-            r, l, avg = openness(out)
-        ears.append(avg)
+        st = sess.update(out, t_sec, fw, fh)        # NEW: 화면 흐름 상태 갱신
+        if st["recal"]:                             # 처음 시작 또는 오래 비웠다 돌아옴 → 기준값 다시 측정
+            if len(loop_t) >= 10:                   # 얼굴 맞추는 동안 잰 실제 루프 속도로 판정기 fps 를 맞춤
+                fps = (len(loop_t) - 1) / (loop_t[-1] - loop_t[0])
+                dash = Dashboard(fps)
+            print(f"감지 시작 (실제 처리 {fps:.1f} fps 로 판정)")
+            bd = BlinkDetector(fps, **BLINK_PARAMS)
+        t_act = sess.t_act                          # 실제 감지 시간 (대기·일시정지 제외)
 
-        # NEW: 깜빡임 판정 → 통계
-        ev = bd.update(idx, avg)
-        if ev is not None:
-            stats.add(t_sec, ev["ratio"], ev["incomplete"])
-            alert.add(t_sec, ev["ratio"], ev["incomplete"])
-            flash_until = idx + int(0.3 * fps)      # 0.3초 동안 깜빡임 글자 표시
-            flash_kind = 2 if ev["incomplete"] else 1
-        rate = stats.per_minute(t_sec)              # 영상 시간(파일) 또는 실제 시간(웹캠) 기준
-        inc = stats.incomplete_ratio(t_sec)         # 최근 60초 불완전 비율 (적으면 None)
-        msg = alert.update(t_sec)                   # 알림 문구 (없으면 None)
+        ev = None
+        avg = np.nan
+        if st["feed"]:                              # 감지 중인 프레임만 판정·통계에 넣음
+            if out is not None:
+                r, l, avg = openness(out)
+            ears.append(avg)
+            ev = bd.update(k, avg)
+            k += 1
+            if ev is not None:
+                stats.add(t_act, ev["ratio"], ev["incomplete"])
+                alert.add(t_act, ev["ratio"], ev["incomplete"])
+                events.append((t_act, ev["ratio"], ev["incomplete"]))
+                flash_until = t_act + 0.3           # 0.3초 동안 깜빡임 글자 표시
+                flash_kind = 2 if ev["incomplete"] else 1
+            t_list.append(t_act)
+            r_list.append(avg / bd.base if bd.base else np.nan)
+            dash.push(avg, bd.base, ev)
+        rate = stats.per_minute(t_act)              # 감지 시간 기준 (일시정지 시간은 빠짐)
+        inc = stats.incomplete_ratio(t_act)         # 최근 60초 불완전 비율 (적으면 None)
+        msg = alert.update(t_act) if sess.phase == "RUN" else None   # 알림 문구 (없으면 None)
 
-        # NEW: 화면 = 원본 + 눈 점(그물망) + 아래 패널(그래프·수치) + 위 알림 띠
-        proc_fps = n / (time.perf_counter() - t0)
-        draw_face(frame, out, mesh)
-        dash.push(avg, bd.base, ev)
-        view = dash.render(frame, {
-            "rate": rate, "inc": inc, "total": stats.total, "n_inc": stats.total_incomplete,
-            "state": bd.state, "proc_fps": proc_fps, "mesh": mesh, "alert": msg,
-            "flash": flash_kind if idx <= flash_until else 0,
-            "k_close": bd.k_close, "k_open": bd.k_open, "k_incomplete": bd.k_incomplete})
+        # 화면 = 원본(+가이드/눈 점) + 아래 패널(그래프·수치) + 맨 아래 버튼 줄 (+ 도움말)
+        if args.show or args.save:
+            calib = None
+            if sess.phase == "RUN" and bd.base is None:              # 기준값 재는 중 (처음 3초)
+                calib = min(1.0, len(bd.buf) / max(bd.warmup, 1))
+            if sess.phase == "ALIGN":
+                draw_guide(frame, out, sess.ok)
+            elif sess.phase == "RUN":
+                draw_face(frame, out, mesh)
+                if calib is not None:
+                    draw_calib_bar(frame, calib)
+            put_texts(frame, overlay_items(sess, frame.shape, calib))
+            proc_fps = n / (time.perf_counter() - t0)
+            view = dash.render(frame, {
+                "rate": rate, "inc": inc, "total": stats.total, "n_inc": stats.total_incomplete,
+                "state": bd.state, "proc_fps": proc_fps, "mesh": mesh, "alert": msg,
+                "flash": flash_kind if t_act <= flash_until else 0,
+                "k_close": bd.k_close, "k_open": bd.k_open, "k_incomplete": bd.k_incomplete})
+            view = add_bar(sess, view, live)
+            if sess.help:
+                view = draw_help(view)
 
         if args.save:                                # NEW: 시연 영상 저장
             if writer is None:
@@ -222,21 +278,28 @@ def main():
                                         (view.shape[1], view.shape[0]))   # (가로, 세로) 순서
             writer.write(view)
         if args.show:
-            try:
-                cv.imshow("blink monitor (q: quit, space: pause, m: mesh, b: mark blink)", view)
-            except cv.error:                        # 화면 없는 서버: 끄고 계속 (결과는 터미널·파일로)
-                print("화면을 열 수 없어 표시를 끕니다 (서버에서는 --no-show 를 쓰세요)")
-                args.show = False
-                continue
+            cv.imshow(WIN, view)
             key = cv.waitKey(0 if paused else args.delay) & 0xFF
+            if cv.getWindowProperty(WIN, cv.WND_PROP_VISIBLE) < 1:   # 창 X 버튼 = q 와 같음
+                quit_now = True
+                break
             if key == ord("b"):
                 marks.append((idx, round(t_sec, 3)))   # 직접 센 깜빡임 (정답 만들기용)
             if key == ord("q"):
+                quit_now = True
                 break
             if key == ord(" "):
                 paused = not paused                 # True ↔ False (C의 paused = !paused)
             if key == ord("m"):
-                mesh = not mesh                     # NEW: 얼굴 그물망 켜기/끄기
+                mesh = not mesh                     # 얼굴 그물망 켜기/끄기
+            # 키와 버튼은 같은 명령으로 처리 (s 시작, e 종료, h 도움말)
+            cmd = {ord("s"): "start", ord("e"): "stop", ord("h"): "help"}.get(key)
+            if sess.clicked:                        # 마우스로 누른 버튼
+                cmd, sess.clicked = sess.clicked, None
+            if cmd:
+                sess.command(cmd)
+            if sess.ended:
+                break
 
     # ---------- 블록 5: 정리, 결과 출력 ----------
     elapsed = time.perf_counter() - t0
@@ -247,7 +310,7 @@ def main():
     if np.any(~np.isnan(e)):
         print(f"EAR 평균 {np.nanmean(e):.3f} | 최소 {np.nanmin(e):.3f} | "
               f"최대 {np.nanmax(e):.3f} | 얼굴 못 찾은 프레임 {np.isnan(e).sum()}")
-    minutes = (elapsed if live else n / fps) / 60
+    minutes = sess.t_act / 60                       # 감지 시간 (웹캠은 대기·일시정지 제외)
     if minutes > 0:
         print(f"깜빡임 {stats.total}회 / {minutes:.2f}분 → 분당 {stats.total / minutes:.1f}회 "
               f"| 길어서 버림 {bd.n_long} | 얼굴 놓쳐 취소 {bd.n_lost} | 설정 {BLINK_PARAMS}")
@@ -268,6 +331,13 @@ def main():
         Path("outputs").mkdir(exist_ok=True)
         plt.savefig("outputs/ear_plot.png", dpi=120, bbox_inches="tight")
         plt.show()                                  # 창을 닫으면 다음 줄로
+
+    # NEW: 분석 화면 (q 로 끝냈거나 감지를 안 했으면 생략)
+    if not quit_now and sess.t_act > 1.0:
+        report = save_report(args.source, t_list, r_list, events, sess.pauses, sess.t_act)
+        if args.show:
+            cv.imshow("blink report (any key: close)", report)
+            cv.waitKey(0)
 
     det.close()
     cap.release()
