@@ -171,7 +171,7 @@ main.py    face_eye.py       openness.py      blink.py         blink.py       ui
   - 완료(12-07): **CNN(2단계 9·10)** — 눈 패치 CNN(`src/eye_patch.py`, `train/make_eye_crops.py`, `train/train_eye_cnn.py`, `models/eye_cnn.keras`), 규칙 vs CNN 비교(`eval/eval_cnn.py`, results 1-7). 결론: 성능 비슷, CNN은 아래 보기·고개 숙임에 약함 → 기본은 규칙 방식.
   - 12-07: 집 PC `Documents\Blink_Project`를 최신으로 맞춤 (로컬 변경은 stash 백업, 모두 GitHub에 있는 내용).
   1. **Windows 실행 확인** (`main.py --fps 25 --show`, 한글 패널, `m` 키) — 사용자 확인 대기
-  2. 웹캠 (`CAP_DSHOW` 안 되면 `CAP_MSMF`·기본) — `open_source()`에 백엔드 인자 추가 예정
+  2. 웹캠: `main.py`에 `--backend`·자동 재시도 추가 완료(12-08). 노트북 웹캠으로 실행 확인 필요
   3. 내 영상: 평소 1분 + 반만 감기 30초 (+ 화면 집중 5분) → 1단계 완료 기준, X 독립 검증, 알림 시연, **내 영상에서도 규칙 vs CNN** (results 1절 표 빈칸)
   4. (선택) `main.py --cnn`: 화면에 CNN 감음 확률을 같이 표시해 시연에서 비교
   5. 발표 자료, README·제출 정리
@@ -202,6 +202,7 @@ CLAUDE.md, docs/plan.md(특히 0장 진행 방식), docs/devlog.md, docs/results
 - 2026-11-28 (Windows): Windows 셋업 완료(uv, Python 3.12.16), 진행 방식 확정(손코딩), `main.py` 사용자가 1단계부터 다시 작성, Talking Face·Eyeblink8 다운로드
 - 2026-11-29 (Windows): `face_eye.py`·`openness.py` 완료, `main.py` 3단계(EAR 표시·일시정지·`--fps`·`--plot`), openness 평균식 버그 수정, devlog·results·figures 정리, 진행 방식에 "항상 전체 파일" 추가, 이 문서 전면 개정
 - 2026-11-30 (Windows): `src/blink.py` 상태 머신(v1) 손코딩·오타 3건 수정, `eval/eval_dataset.py` 정답 매칭(Talking Face P 1.000 R 0.852), `eval/sweep.py` 25조합 스윕(히스테리시스 효과 FP 0→10 확인, v2 후보), 손코딩 범위를 핵심 로직으로 조정(0-1)
+- 2026-12-08 (Claude, 클라우드): `main.py` 기본 입력 웹캠, `--backend`(자동 재시도), 웹캠은 실제 시간 기준, `--record`(원본 저장 + b 키 깜빡임 표시 csv)
 - 2026-12-08 (Claude, 클라우드): BlinkLinMulT 3개 모델과 비교(results 1-8), `eval/eval_blinklinmult.py`, references 추가
 - 2026-12-07 (Claude, 클라우드): 눈 패치 CNN 학습·평가(results 1-7), `src/eye_patch.py`, `train/`, `eval/eval_cnn.py`, `models/eye_cnn.keras`, 그림 `cnn_examples.png`
 - 2026-12-05 밤 (Claude, 클라우드): `src/alert.py`(D4), `src/ui.py`(패널·그물망·한글), `main.py` 화면 연결·`--save/--alert_window/--mesh`, `face_eye.py`에 478점 반환·중복 import 정리, 사람별 자동 보정 실험(채택 안 함), requirements에 pillow

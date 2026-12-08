@@ -193,7 +193,25 @@ uv run python -m eval.eval_blinklinmult
 ```
 - 눈 사진 추출과 점수 계산 결과는 `outputs/blinklinmult/`에 저장되어 두 번째부터는 빠름. 트랜스포머 모델(blinklint)은 Eyeblink8 전체에 1시간 이상 걸리니 `models/ext/`에서 빼고 돌려도 됨.
 
-## 7. 다음 할 일 (plan.md와 같음)
+## 7. 웹캠 실행 정리 (2026-12-08) — `main.py` 수정
+
+- **기본 입력이 웹캠(0)으로 바뀜.** 그냥 `uv run python main.py` 하면 웹캠이 열리고 화면이 자동으로 뜸. 영상 파일은 `--source 경로`로:
+  ```
+  uv run python main.py                                   # 웹캠
+  uv run python main.py --source 1                        # 다른 카메라 (리얼센스 RGB 등)
+  uv run python main.py --backend msmf                    # 웹캠이 안 열릴 때 (dshow 도 시도)
+  uv run python main.py --source data/talking_face/talkingFace/talking.avi --fps 25 --show
+  ```
+- 웹캠이 안 열리면 기본 방식 → msmf → dshow 순서로 **자동으로 다시 시도**함.
+- **웹캠은 실제 흐른 시간으로 계산**: 영상 파일은 프레임 번호 ÷ fps가 곧 시간이지만, 웹캠은 실제 fps가 들쭉날쭉(예: 30이라고 해도 20~25)이라 프레임 번호로 계산하면 분당 횟수가 틀어짐 → `time.perf_counter()`로 흐른 시간을 씀.
+- **정답 만들기용 녹화**: `--record samples/me_1min.mp4`
+  - 화면 표시 없이 원본 영상을 저장 (나중에 다시 평가할 수 있게)
+  - 녹화 중 깜빡일 때마다 **b 키** → `samples/me_1min.blinks.csv`에 (프레임, 초) 기록 = 직접 센 정답
+  - 1단계 완료 기준("1분 동안 직접 센 횟수와 거의 일치")을 이걸로 확인
+- 남은 하드코딩 경로는 `src/blink.py`, `src/face_eye.py`의 **단독 테스트**(`if __name__ == "__main__":` 아래)뿐 — 테스트용 고정 영상이라 그대로 둠.
+- 참고: 녹화 파일의 fps는 카메라가 알려 준 값으로 저장되므로, 실제 처리 속도가 더 느리면 다시 볼 때 빨리 재생될 수 있음 (끝날 때 출력되는 평균 FPS 확인).
+
+## 8. 다음 할 일 (plan.md와 같음)
 1. Windows에서 실제 실행 확인 (`--show`, 한글, `m` 키)
 2. 웹캠 (`CAP_DSHOW` 안 되면 `CAP_MSMF`·기본 백엔드)
 3. 내 영상: 평소 1분 + 반만 감기 30초 (+ 화면 집중 5분) → 1단계 완료 기준, X 독립 검증, 알림 시연, 내 영상에서도 규칙 vs CNN
