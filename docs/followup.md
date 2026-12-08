@@ -195,7 +195,23 @@ uv run python -m eval.eval_blinklinmult
 
 ## 7. 웹캠 실행 정리 (2026-12-08) — `main.py` 수정
 
-- **기본 입력이 웹캠(0)으로 바뀜.** 그냥 `uv run python main.py` 하면 웹캠이 열리고 화면이 자동으로 뜸. 영상 파일은 `--source 경로`로:
+- **인자 없이 실행하면 터미널에서 고름** (12-08 추가):
+  ```
+  uv run python main.py
+  입력을 고르세요
+    1) 웹캠
+    2) 영상 파일
+  번호 [1]: 2
+  영상이 있는 폴더 또는 영상 파일 경로 [samples]: data
+  찾은 영상 11개
+      1) eyeblink8/eyeblink8/1/26122013_223310_cam.avi  (112.1 MB)
+      ...
+  번호 [1]: 3
+  ```
+  - 폴더를 넣으면 하위 폴더까지 영상(.mp4 .avi .mpg .mov .mkv .wmv)을 찾아 번호로 보여 줌. 파일 경로를 바로 넣어도 됨 (탐색기에서 복사한 "따옴표"도 자동 제거)
+  - 메뉴로 고른 영상은 화면이 자동으로 뜨고 원래 속도로 재생
+  - `choose_source()` (main.py 블록 3): `input()` 으로 받고, 잘못 입력하면 `while True` 로 다시 물음. `Path.rglob("*")` = 하위 폴더까지 모든 파일
+- 인자를 주면 예전처럼 바로 실행 (메뉴 없음):
   ```
   uv run python main.py                                   # 웹캠
   uv run python main.py --source 1                        # 다른 카메라 (리얼센스 RGB 등)

@@ -20,9 +20,9 @@ BLINK_PARAMS = {"k_close": 0.75, "k_open": 0.80, "max_close_sec": 0.7, "min_spee
 # ---------- 블록 2: 명령행 인자 ----------
 def parse_args():
     p = argparse.ArgumentParser(description="눈 깜빡임 모니터")
-    p.add_argument("--source", default="0",
-                   help="0=웹캠(기본), 1·2=다른 카메라 번호, 그 외=영상 파일 경로 "
-                        "(예: data/talking_face/talkingFace/talking.avi)")
+    p.add_argument("--source", default=None,
+                   help="0=웹캠, 1·2=다른 카메라 번호, 그 외=영상 파일 경로. "
+                        "안 주면 실행할 때 터미널에서 물어봄")
     p.add_argument("--backend", default="auto", choices=["auto", "dshow", "msmf"],
                    help="웹캠 여는 방식 (Windows). 안 열리면 msmf 또는 dshow 로 바꿔 보기")
     p.add_argument("--record", default="",
@@ -32,7 +32,7 @@ def parse_args():
     p.add_argument("--fps", type=float, default=0,
                    help="실제 fps (0=영상 기록값 사용). talking.avi 는 25")
     p.add_argument("--delay", type=int, default=1,
-                   help="프레임 사이 대기 ms (1=최대속도, 40=25fps 원래 속도, 200=느리게)")
+                   help="프레임 사이 대기 ms (1=최대속도, 0=원래 속도 자동, 40=25fps 원래 속도, 200=느리게)")
     p.add_argument("--plot", action="store_true",
                    help="끝나면 EAR 그래프 저장·표시")
     p.add_argument("--save", default="", help="화면(패널 포함)을 영상 파일로 저장. 예: outputs/demo.mp4")
@@ -44,6 +44,48 @@ def parse_args():
 
 # ---------- 블록 3: 입력 열기 ----------
 BACKENDS = {"auto": cv.CAP_ANY, "dshow": cv.CAP_DSHOW, "msmf": cv.CAP_MSMF}
+VIDEO_EXT = {".mp4", ".avi", ".mpg", ".mpeg", ".mov", ".mkv", ".wmv"}
+
+
+def ask(prompt, default=""):
+    """터미널에서 한 줄 입력 (그냥 Enter 면 기본값)"""
+    ans = input(f"{prompt} [{default}]: ").strip().strip('"')   # 탐색기에서 복사한 "경로" 따옴표 제거
+    return ans or default
+
+
+def choose_source():
+    """--source 가 없을 때: 웹캠 / 영상 선택 → 영상이면 폴더를 받아 그 안의 영상 목록에서 고르기"""
+    print("\n입력을 고르세요")
+    print("  1) 웹캠")
+    print("  2) 영상 파일")
+    while True:
+        kind = ask("번호", "1")
+        if kind in ("1", "2"):
+            break
+        print("  1 또는 2 를 입력하세요")
+    if kind == "1":
+        return ask("카메라 번호 (내장 웹캠은 보통 0)", "0")
+
+    while True:
+        folder = Path(ask("영상이 있는 폴더 또는 영상 파일 경로", "samples"))
+        if folder.is_file():                                       # 파일을 바로 넣었으면 그대로 사용
+            return str(folder)
+        if not folder.is_dir():
+            print(f"  폴더가 없음: {folder.resolve()}")
+            continue
+        videos = sorted(p for p in folder.rglob("*") if p.suffix.lower() in VIDEO_EXT)   # 하위 폴더까지
+        if not videos:
+            print(f"  영상이 없음: {folder.resolve()} (확장자 {', '.join(sorted(VIDEO_EXT))})")
+            continue
+        break
+    print(f"\n찾은 영상 {len(videos)}개")
+    for i, v in enumerate(videos, start=1):
+        print(f"  {i:>3}) {v.relative_to(folder)}  ({v.stat().st_size / 1e6:.1f} MB)")
+    while True:
+        k = ask("번호", "1")
+        if k.isdigit() and 1 <= int(k) <= len(videos):
+            return str(videos[int(k) - 1])
+        print(f"  1 ~ {len(videos)} 사이 번호를 입력하세요")
 
 
 def open_source(source, backend="auto"):
@@ -66,6 +108,12 @@ def open_source(source, backend="auto"):
 # ---------- 블록 4: 메인 루프 ----------
 def main():
     args = parse_args()
+    if args.source is None:                         # 인자를 안 주면 터미널에서 고르기
+        args.source = choose_source()
+        if not args.source.isdigit():
+            args.show = True                        # 메뉴로 고른 영상은 화면에 바로 보여 줌
+            if args.delay == 1:
+                args.delay = 0                      # 0 = 아래에서 영상 fps 에 맞춰 재생 속도 자동 설정
     cap = open_source(args.source, args.backend)
     live = args.source.isdigit()                    # 웹캠이면 실제 시간 기준, 영상 파일이면 프레임 번호 기준
     if live:
@@ -74,6 +122,8 @@ def main():
     src_fps = cap.get(cv.CAP_PROP_FPS)
     n_total = int(cap.get(cv.CAP_PROP_FRAME_COUNT))
     fps = args.fps or src_fps or 30.0               # 0 이 아닌 첫 값
+    if args.delay == 0:
+        args.delay = max(1, int(1000 / fps))        # 원래 속도로 재생 (처리 시간만큼은 더 느려질 수 있음)
     print(f"입력: {args.source} | 기록 fps {src_fps:.1f} | 사용 fps {fps:.1f} | 총 프레임 {n_total}")
 
     det = FaceEyeDetector()                         # 모델 로드는 루프 밖에서 한 번만
