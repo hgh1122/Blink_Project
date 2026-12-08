@@ -105,7 +105,7 @@ def fig_burst():
     r = e / base
     lo, hi = 0.9, 2.3
     fig, axes = plt.subplots(2, 1, figsize=(6.6, 4.6), sharex=True)
-    cols = [ORANGE, BLUE, PURPLE]
+    cols = ["#2E5C99", "#6E93C6", "#8FADD1"]   # 슬라이드(처음 템플릿) 파랑 계열
     for ax, params, title in [(axes[0], V3, "고치기 전 (v3)"), (axes[1], V4, "고친 뒤 (v4)")]:
         ev = run(e, base, params)
         ax.plot(t, r, color=DARK, lw=2)
@@ -118,8 +118,8 @@ def fig_burst():
         if params is V3:
             # v3: 1.28~2.08초가 한 번의 긴 감음 → 0.7초 넘어 버려짐
             ax.axvspan(1.28, 2.08, color=GRAY, alpha=0.15)
-            ax.text(1.68, 0.92, "긴 감음 1번(0.8초)으로 보고 버림 → 0회",
-                    ha="center", fontsize=14, color=DARK)
+            ax.text(1.62, 0.92, "긴 감음 1번(0.8초)으로 보고 버림 → 0회",
+                    ha="center", fontsize=12.5, color=DARK)
         else:
             inbox = [x for x in ev if lo <= x["start"] / FPS <= hi]
             for k, x in enumerate(inbox):

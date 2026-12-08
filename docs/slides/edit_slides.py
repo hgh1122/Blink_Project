@@ -2,6 +2,7 @@ import copy, json
 from pptx import Presentation
 from pptx.util import Inches, Emu
 from PIL import Image
+from pptx.oxml.ns import qn
 
 FIG = "/home/claude/v4/repo/docs/figures/slides_ko/"
 POS = json.load(open(FIG + "positions.json"))
@@ -60,6 +61,8 @@ def remove(sh):
 
 def clone(slide, sh):
     el = copy.deepcopy(sh._element)
+    new_id = max(int(x.get("id")) for x in slide.shapes._spTree.iter(qn("p:cNvPr"))) + 1
+    el.find(".//" + qn("p:cNvPr")).set("id", str(new_id))    # id 가 겹치면 도형 구분이 안 됨
     slide.shapes._spTree.append(el)
     return slide.shapes[-1]
 
