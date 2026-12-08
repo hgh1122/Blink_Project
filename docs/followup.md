@@ -176,7 +176,24 @@ uv run python -m eval.eval_cnn               # 결과 표 (results.md 1-7과 같
 ```
 - 학습된 모델 `models/eye_cnn.keras`는 저장소에 있으니 학습을 다시 안 해도 평가만 돌릴 수 있음
 
-## 6. 다음 할 일 (plan.md와 같음)
+## 6. 최신 깜빡임 딥러닝 모델과 비교 (2026-12-08) — 새 파일 `eval/eval_blinklinmult.py`
+
+### 핵심 (발표 "최신 기술 대비 성능" 슬라이드)
+- 비교 모델: **BlinkLinMulT** (2023, 트랜스포머 기반 깜빡임 검출, 공개 데이터 7종으로 학습). 공개 가중치 3개(DenseNet121, 트랜스포머 시계열, ConvNeXt v2)를 받아 **우리 데이터에 직접** 돌림.
+- 공정하게: 같은 눈 점(MediaPipe) → 모델이 원하는 64×64 컬러 눈 사진 → 감음 확률 → (a) 우리 상태 머신 / (b) 모델 자체 기준으로 깜빡임 → 같은 채점.
+- 결과: **모든 모델이 처음 보는 GRID 7명**에서 우리 EAR v4가 F1 0.993으로 가장 높음 (최신 모델 0.956~0.979). Eyeblink8에서는 최신 blinkcnn이 0.934로 우리(0.926)보다 약간 높음. 계산량은 우리가 훨씬 가벼움 (최신 모델은 프레임당 14~23 ms 추가).
+- 같이 밝힐 한계: GRID 정답이 EAR에 유리할 수 있음, 최신 모델의 눈 사진 자르기가 원래 학습 조건과 다를 수 있음, 모델별 임계값을 따로 맞추지 않음.
+- 예상 질문: "최신 모델보다 좋다고 할 수 있나?" → "처음 보는 사람들(GRID)에서는 더 높았고, 다른 데이터(Eyeblink8)에서는 비슷하거나 조금 낮았다. 대신 계산이 훨씬 가벼워 실시간에 유리하다"까지만 말하기.
+
+### 직접 돌려 보려면 (선택, 오래 걸림)
+```
+uv pip install "blinklinmult[onnx]"
+# https://huggingface.co/fodorad/blink_detection 에서 densenet121-union.onnx, blinklint-union.onnx, blinkcnn.onnx 를 models/ext/ 에
+uv run python -m eval.eval_blinklinmult
+```
+- 눈 사진 추출과 점수 계산 결과는 `outputs/blinklinmult/`에 저장되어 두 번째부터는 빠름. 트랜스포머 모델(blinklint)은 Eyeblink8 전체에 1시간 이상 걸리니 `models/ext/`에서 빼고 돌려도 됨.
+
+## 7. 다음 할 일 (plan.md와 같음)
 1. Windows에서 실제 실행 확인 (`--show`, 한글, `m` 키)
 2. 웹캠 (`CAP_DSHOW` 안 되면 `CAP_MSMF`·기본 백엔드)
 3. 내 영상: 평소 1분 + 반만 감기 30초 (+ 화면 집중 5분) → 1단계 완료 기준, X 독립 검증, 알림 시연, 내 영상에서도 규칙 vs CNN

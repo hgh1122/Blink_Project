@@ -12,6 +12,9 @@
 | Jie 외. *Evaluation of incomplete blinking as a measurement of dry eye disease.* (2019) | 안구건조 환자 58안(LipiView). 불완전 깜빡임이 TBUT 감소, OSDI 증가, 마이봄샘 소실과 관련 | "왜 불완전이 중요한가" |
 | *Real-Time Blink Detection as an Indicator of Computer Vision Syndrome in Real-Life Settings.* IJERPH 2023;20(5):4569 | 웹캠으로 실생활 깜빡임 측정(11명). 깜빡임 1회 증가당 CVS 점수 1.26 감소 | **가장 가까운 선행 연구** → 아래 차별점 |
 
+## 1-1. 비교한 최신 모델
+- Fodor, Fenech, Lőrincz. *BlinkLinMulT: Transformer-Based Eye Blink Detection.* J. Imaging 2023;9(10):196. 코드·가중치 MIT (github.com/fodorad/BlinkLinMulT, huggingface.co/fodorad/blink_detection). 7개 공개 데이터로 학습한 깜빡임 전용 딥러닝 모델 → 우리와 같은 데이터·조건으로 직접 돌려 비교 (`results.md` 1-8).
+
 ## 2. 가장 가까운 선행 연구와의 차이
 
 | | IJERPH 2023 (HealthyRoad) | 우리 |

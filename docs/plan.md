@@ -202,6 +202,7 @@ CLAUDE.md, docs/plan.md(특히 0장 진행 방식), docs/devlog.md, docs/results
 - 2026-11-28 (Windows): Windows 셋업 완료(uv, Python 3.12.16), 진행 방식 확정(손코딩), `main.py` 사용자가 1단계부터 다시 작성, Talking Face·Eyeblink8 다운로드
 - 2026-11-29 (Windows): `face_eye.py`·`openness.py` 완료, `main.py` 3단계(EAR 표시·일시정지·`--fps`·`--plot`), openness 평균식 버그 수정, devlog·results·figures 정리, 진행 방식에 "항상 전체 파일" 추가, 이 문서 전면 개정
 - 2026-11-30 (Windows): `src/blink.py` 상태 머신(v1) 손코딩·오타 3건 수정, `eval/eval_dataset.py` 정답 매칭(Talking Face P 1.000 R 0.852), `eval/sweep.py` 25조합 스윕(히스테리시스 효과 FP 0→10 확인, v2 후보), 손코딩 범위를 핵심 로직으로 조정(0-1)
+- 2026-12-08 (Claude, 클라우드): BlinkLinMulT 3개 모델과 비교(results 1-8), `eval/eval_blinklinmult.py`, references 추가
 - 2026-12-07 (Claude, 클라우드): 눈 패치 CNN 학습·평가(results 1-7), `src/eye_patch.py`, `train/`, `eval/eval_cnn.py`, `models/eye_cnn.keras`, 그림 `cnn_examples.png`
 - 2026-12-05 밤 (Claude, 클라우드): `src/alert.py`(D4), `src/ui.py`(패널·그물망·한글), `main.py` 화면 연결·`--save/--alert_window/--mesh`, `face_eye.py`에 478점 반환·중복 import 정리, 사람별 자동 보정 실험(채택 안 함), requirements에 pillow
 - 2026-12-05 저녁 (Claude, 클라우드): v4 연속 깜빡임 분할(`split_rise`, `_finish()` 분리), `eval/eval_grid.py`, 라벨 오류 5건 수정, results 1-6, devlog, 발표 그림 3종, s7 안경 표기 수정

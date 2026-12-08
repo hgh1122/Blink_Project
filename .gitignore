@@ -11,3 +11,4 @@ __pycache__/
 .claude/settings.local.json
 # 실행 결과물 (영상, 그래프)
 outputs/
+models/ext/
