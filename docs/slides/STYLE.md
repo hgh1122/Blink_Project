@@ -31,3 +31,4 @@
 - 12-08 밤 3차: 연구실 템플릿 → 처음 템플릿 스타일로 변환 (`restyle_slides.py`: 4:3 → 16:9, 로고 삭제, 위·아래 띠, 색 바꾸기 표, Noto Sans KR, 표지 다시 구성). 만드는 순서: `edit_slides.py` → `rebuild_slides.py` → `restyle_slides.py`
 - 그림 속 주황은 "불완전 깜빡임"을 뜻하는 색이라 남김 (프로그램 화면과 같은 색)
 - 12-09: 2번 목차를 'CONTENTS + 번호 목록 + 오른쪽 사선 눈 사진·사선 띠' 구성으로 (`contents_slide.py`, 사용자가 준 눈 사진 사용). 만드는 순서 끝에 `contents_slide.py final.pptx out.pptx`
+- 12-09: 3번 문제 제기를 B안 변형(왼쪽 그래프 + 오른쪽 핵심 수치 카드 + 카드 오른쪽 위 원형 사진)으로 (`problem_slide_b.py`). 왼쪽 그래프는 논문 원본 그림으로 바꿀 자리
