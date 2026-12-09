@@ -48,7 +48,7 @@ def text(s,x,y,w,h,items,name='body'):
         p=etree.SubElement(txb,q('p')); pPr=etree.SubElement(p,q('pPr'))
         if k=='b': pPr.set('marL','285750'); pPr.set('indent','-285750')
         else: pPr.set('marL','0'); pPr.set('indent','0')
-        sb=etree.SubElement(pPr,q('spcBef')); etree.SubElement(sb,q('spcPts')).set('val','0' if i==0 else ('1800' if k=='h' else '600'))
+        sb=etree.SubElement(pPr,q('spcBef')); etree.SubElement(sb,q('spcPts')).set('val','0' if i==0 else ('1800' if k=='h' else ('200' if k=='t' else '600')))
         if k=='b':
             etree.SubElement(pPr,q('buFont')).set('typeface','Arial'); etree.SubElement(pPr,q('buChar')).set('char','•')
         else: etree.SubElement(pPr,q('buNone'))

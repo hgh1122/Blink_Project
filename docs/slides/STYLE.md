@@ -58,3 +58,4 @@
 - 논문 원본 그림은 넣지 않음(직관적이지 않음) — 논문 수치는 직접 그린 그래프 + 하단 APA 출처로
 - 3번 원형 사진: Burst 무료 사진(Laura BC), slide3_circle_photo.jpg
 - 스크립트: concise.py (u.pptx → 결과, 3번째 인자 = 원형 사진)
+- 3번 재구성(12/09): 원형 사진 제거 → 왼쪽 실사 눈 3장(Talking Face: 뜸 3278 / 완전 2511 / 불완전 3281 프레임)+설명, 오른쪽 사용자 막대 + 근거 2줄(Portello 2013, Jie 2019), 하단 출처 3편. 스크립트 slide3_complete.py
