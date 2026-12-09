@@ -30,4 +30,4 @@
 - 카드·도형은 그림자 없이 평평하게 (python-pptx 도형의 p:style 제거)
 - 12-08 밤 3차: 연구실 템플릿 → 처음 템플릿 스타일로 변환 (`restyle_slides.py`: 4:3 → 16:9, 로고 삭제, 위·아래 띠, 색 바꾸기 표, Noto Sans KR, 표지 다시 구성). 만드는 순서: `edit_slides.py` → `rebuild_slides.py` → `restyle_slides.py`
 - 그림 속 주황은 "불완전 깜빡임"을 뜻하는 색이라 남김 (프로그램 화면과 같은 색)
-
+- 12-09: 2번 목차를 'CONTENTS + 번호 목록 + 오른쪽 사선 눈 사진·사선 띠' 구성으로 (`contents_slide.py`, 사용자가 준 눈 사진 사용). 만드는 순서 끝에 `contents_slide.py final.pptx out.pptx`
