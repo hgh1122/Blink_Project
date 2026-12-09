@@ -12,7 +12,7 @@ prs=Presentation(sys.argv[1]); s=prs.slides[5]
 ns['keep_only'](s,{'Title 1','Content Placeholder 2'})
 # --- 설명글: 소제목 블록 한 곳
 ph=[x for x in s.shapes if x.name=='Content Placeholder 2'][0]
-ph.left,ph.top,ph.width,ph.height=Inches(0.43),Inches(1.07),Inches(12.35),Inches(1.35)
+ph.left,ph.top,ph.width,ph.height=Inches(0.43),Inches(1.07),Inches(12.35),Inches(1.0)
 tb=ph._element.find(f'{{{P}}}txBody'); bp=tb.find(q('bodyPr'))
 for c in list(bp): bp.remove(c)
 for p in tb.findall(q('p')): tb.remove(p)
@@ -22,10 +22,8 @@ def para(t,sz,bullet):
     etree.SubElement(pPr,q('buClrTx'))
     if not bullet: etree.SubElement(pPr,q('buNone'))
     runs(p,t,sz)
-para('웹캠 한 대로 프레임마다 처리하는 **실시간 구조**',1800,False)
-para('얼굴 랜드마크 → 눈 개방도(EAR) → **깜빡임 상태 머신** → 통계 · 휴식 알림',1600,True)
-para('수업 연계: 10장 동적 비전(랜드마크) · 6장 비전 에이전트(상태 머신) · 8장 CNN(비교 실험)',1600,True)
-
+para('웹캠 프레임마다 **눈 개방도(EAR)**를 계산해 깜빡임 판정 → 통계 · 휴식 알림',1800,False)
+para('시작 3초의 평소 눈 크기로 사람별 기준 보정',1600,True)
 BLACK=RGBColor(0,0,0)
 def nostyle(sh):
     st=sh._element.find(f'{{{P}}}style')
@@ -56,55 +54,37 @@ def arrow(x1,y1,x2,y2,name='arrow'):
 def pic(f,x,y,w=None,h=None,name='img'):
     p=s.shapes.add_picture(f,Inches(x),Inches(y),Inches(w) if w else None,Inches(h) if h else None); p.name=name; return p
 
-CY=4.55                    # 주 흐름 가운데 높이
-BH=1.0                     # 상자 높이
-x=0.45
-# (1) 입력 프레임
-p=pic('a_input.png',x,CY-0.58,w=1.4,name='img-input'); label(x,CY+0.64,1.4,0.25,['웹캠 프레임'],1000)
-x+=1.4; arrow(x+0.03,CY,x+0.3,CY); x+=0.3
-# (2) 얼굴 랜드마크
-box(x,CY-BH/2,1.4,BH,['얼굴 랜드마크','MediaPipe','478점'],name='box-landmark'); x+=1.4
-arrow(x,CY,x+0.25,CY); x+=0.25
-# (3) 눈 6점 이미지
-p=pic('a_eye.png',x,CY-0.38,w=1.2,name='img-eye'); label(x,CY+0.45,1.2,0.25,['눈 주변 6점 × 2'],1000); x+=1.2
-arrow(x+0.03,CY,x+0.25,CY); x+=0.25
-# (4) EAR 계산
-box(x,CY-BH/2,1.4,BH,['눈 개방도','EAR =','세로 ÷ 가로'],name='box-ear'); x+=1.4
-arrow(x,CY,x+0.55,CY); label(x,CY-0.3,0.55,0.25,['EAR(t)'],1000); x+=0.55
-# (5) 상태 머신 영역
-RX,RY,RW,RH=x,3.3,4.05,2.6
-box(RX,RY,RW,RH,None,name='region-fsm')
-label(RX+0.1,RY+0.07,2.5,0.25,['깜빡임 상태 머신'],1100,PP_ALIGN.LEFT,bold_first=True)
-D=0.82
-def state(cx,cy,t,name):
-    b=box(cx-D/2,cy-D/2,D,D,[t],1100,name=name,shape=MSO_SHAPE.OVAL,bold_first=False)
-    return b
-oc=(RX+0.75,RY+1.1); cc=(RX+3.3,RY+1.1); wc=(RX+2.02,RY+2.13)
-state(*oc,'열림','st-open'); state(*cc,'닫힘','st-closed'); state(wc[0],wc[1],'대기','st-wait')
-r=D/2
-arrow(oc[0]+r-0.02,oc[1]-0.14,cc[0]-r+0.02,cc[1]-0.14,'t-open-close')
-label(oc[0]+r,oc[1]-0.43,cc[0]-oc[0]-2*r,0.22,['EAR < 닫힘 기준'],1000)
-arrow(cc[0]-r+0.02,cc[1]+0.14,oc[0]+r-0.02,oc[1]+0.14,'t-close-open')
-label((oc[0]+cc[0])/2-0.65,oc[1]+0.2,1.3,0.4,['EAR > 열림 기준','→ 깜빡임 1회'],1000)
-import math
-def edge(c1,c2,rr=r):
-    dx,dy=c2[0]-c1[0],c2[1]-c1[1]; L=math.hypot(dx,dy)
-    return (c1[0]+dx/L*rr,c1[1]+dy/L*rr),(c2[0]-dx/L*rr,c2[1]-dy/L*rr)
-a,b=edge(cc,wc); arrow(a[0],a[1],b[0],b[1],'t-close-wait')
-label(cc[0]-0.15,RY+1.75,0.9,0.4,['0.5초 초과','얼굴 놓침'],1000,PP_ALIGN.LEFT)
-a,b=edge(wc,oc); arrow(a[0],a[1],b[0],b[1],'t-wait-open')
-label(RX+0.08,RY+1.85,1.0,0.22,['EAR > 열림 기준'],1000,PP_ALIGN.LEFT)
-# 보정 → 상태 머신 (위에서 들어오는 기준값)
-box(RX+0.9,2.55,2.25,0.5,['사용자 보정 (시작 3초)','평소 EAR = 기준값'],1000,name='box-calib',bold_first=False)
-arrow(RX+2.025,3.05,RX+2.025,RY,'arrow-calib')
-x=RX+RW
-arrow(x,CY,x+0.35,CY,'arrow-out'); x+=0.35
-# (6) 통계 · 알림 + 논문식 미니 그래프
-bx=x; box(bx,CY-BH/2,1.5,BH,['통계 · 알림','최근 5분 분당 횟수','불완전 비율'],1000,name='box-stats')
-pic('a_stats.png',bx-0.05,CY+0.62,w=1.6,name='img-stats')
-cap=s.shapes.add_textbox(Inches(0.45),Inches(6.35),Inches(12.4),Inches(0.5)); cap.name='figure-caption'
+
+CY=4.45; BH=0.95
+# 처리 | 화면 구분 점선 (참고 그림의 Server | Client)
+DXL=10.55
+ln=s.shapes.add_connector(MSO_CONNECTOR.STRAIGHT,Inches(DXL),Inches(2.3),Inches(DXL),Inches(5.55)); ln.name='split-line'
+ln.line.color.rgb=BLACK; ln.line.width=Pt(0.75); ln.line.dash_style=7; nostyle(ln)
+label(DXL-1.0,2.2,0.92,0.25,['처리'],1100,PP_ALIGN.RIGHT); label(DXL+0.08,2.2,0.92,0.25,['화면'],1100,PP_ALIGN.LEFT)
+# 입력
+pic('a_input.png',0.35,CY-0.55,w=1.3,name='img-input'); label(0.35,CY+0.62,1.3,0.25,['웹캠 프레임'],1000)
+arrow(1.68,CY,2.05,CY)
+# 큰 처리 상자
+BX,BY,BW,BH2=2.05,3.4,8.25,1.95
+box(BX,BY,BW,BH2,None,name='region-proc')
+label(BX+BW-3.1,BY+0.07,3.0,0.25,['Blink Monitor (프레임마다)'],1100,PP_ALIGN.RIGHT)
+x=BX+0.25
+box(x,CY-BH/2,1.2,BH,['얼굴','랜드마크'],1200,name='box-landmark',bold_first=False); x+=1.2
+arrow(x,CY,x+0.22,CY); x+=0.22
+pic('a_eye.png',x,CY-0.37,w=1.25,name='img-eye'); label(x,CY+0.43,1.25,0.25,['눈 주변 6점'],1000); x+=1.25
+arrow(x+0.02,CY,x+0.22,CY); x+=0.22
+jx=x; box(x,CY-BH/2,1.35,BH,['EAR 계산','깜빡임 판정'],1200,name='box-blink',bold_first=False); x+=1.35
+arrow(x,CY,x+0.22,CY); x+=0.22
+pic('p_blink.png',x,CY-0.55,w=1.9,name='img-blink'); label(x,CY+0.6,1.9,0.25,['■ 완전   ▲ 불완전'],1000); x+=1.9
+arrow(x+0.02,CY,x+0.22,CY); x+=0.22
+box(x,CY-BH/2,1.15,BH,['통계 · 알림'],1200,name='box-stats',bold_first=False); x+=1.15
+arrow(x,CY,DXL+0.35,CY,'arrow-out')
+pic('p_stats.png',DXL+0.4,CY-0.72,w=2.25,name='img-stats'); label(DXL+0.4,CY+0.78,2.25,0.25,['최근 5분 분당 횟수'],1000)
+# 보정 입력 (참고 그림의 ROI request)
+box(jx-0.35,2.55,2.05,0.5,['시작 3초 보정','평소 EAR = 기준값'],1000,name='box-calib',bold_first=False)
+arrow(jx+0.675,3.05,jx+0.675,CY-BH/2,'arrow-calib')
+cap=s.shapes.add_textbox(Inches(0.35),Inches(5.75),Inches(12.6),Inches(0.3)); cap.name='figure-caption'
 tf=cap.text_frame; tf.word_wrap=True; bp=tf._txBody.find(q('bodyPr'))
 for k in ('lIns','tIns','rIns','bIns'): bp.set(k,'0')
-runs(tf.paragraphs[0]._p,'**그림 4.** 시스템 구조. 시작 3초의 평소 EAR을 기준값으로 상태 머신이 깜빡임 판정(감긴 깊이로 완전/불완전 구분), '
-     '최근 5분 분당 횟수가 기준선(점선) 아래로 내려가면 휴식 알림 (오른쪽 아래 예시)',1200)
+runs(tf.paragraphs[0]._p,'**그림 4.** 시스템 구조 (점선 아래로 깊게 감으면 완전, 얕으면 불완전 · 분당 횟수가 기준선 아래면 휴식 알림)',1200)
 prs.save(sys.argv[2])
