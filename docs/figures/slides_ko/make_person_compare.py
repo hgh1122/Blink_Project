@@ -19,7 +19,7 @@ for i,s in enumerate(order):
 ax.axhline(0.35,color=CF,lw=2.2,zorder=1)
 ax.set_xticks(range(len(order))); ax.set_xticklabels([f'사람 {i+1}' for i in range(len(order))],fontsize=11)
 ax.set_ylim(0,0.72); ax.set_yticks([0,0.35,0.7]); ax.set_xlim(-0.6,len(order)-0.4)
-ax.set_ylabel('깊이 = 최소 EAR ÷ EAR_avg',fontsize=12); M.clean(ax)
+ax.set_ylabel('깊이 = min EAR / EAR avg',fontsize=12); M.clean(ax)
 # 아래 표: 정답과 다르게 판정한 수
 tr=ax.get_xaxis_transform()
 for k,(name,vals,c) in enumerate((('자동 기준 오판',A,CA),('평균 기준 오판',F,CF))):
