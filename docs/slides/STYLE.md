@@ -70,3 +70,25 @@
 - 6번 재작업(12/10, 사용자 피드백 "직관적이지 않음·억지로 채움·상태머신 원 그림 불필요"): 참고 그림(c)처럼 입력 프레임 → [처리 상자: 얼굴 랜드마크 → 눈 6점 → EAR 계산·깜빡임 판정 → 판정 곡선(■완전 ▲불완전) → 통계·알림] ┆ 화면(분당 횟수 막대+휴식 알림). 위에서 "시작 3초 보정"이 판정 상자로 (참고 그림 ROI request 위치). 4·5단계 그림은 논문식 흑백 그래프. 설명글 2줄로 최소화
 - 8번 재구성(12/10): 눈 사진 줄 제거, 라벨 Before/After · EAR_new = EAR ÷ EAR_avg, (a) GRID s1 bgin3a 0.88~2.32초 문제 영상 클립(0.25배속, 슬라이드에 삽입) + (b) 그래프. 클립: docs/slides/clips/burst_s1_{slow,normal}.mp4. 그림 5
 - **작업 방식(12/10, 사용자 지시)**: 앞으로 요청 시 슬라이드에 들어갈 이미지만 수정해서 전달 — pptx는 사용자가 직접 편집 (덱 파일 재생성·배치 변경 안 함)
+
+## ★ 기준 스타일 (12/10 22:17, 사용자 확정본 blink_monitor_presentation_r1.pptx) — 앞으로 이미지·슬라이드는 이 스타일
+사용자 지시: "앞으로 이미지 생성이나 슬라이드 만들 때는 이 스타일로". 덱은 사용자가 직접 편집, Claude는 요청 시 이미지만 전달.
+
+### 슬라이드 틀
+- 16:9, 위·아래 남색 띠, 하단 "COMPUTER VISION TERM PROJECT · EYE BLINK MONITOR" + 쪽 번호, 글꼴 Noto Sans KR 하나
+- 제목: 영문 Bold(예 "01. Motivation", "Challenge ① Blink Bursts", "Core Algorithm: EAR Depth"), 이어지는 쪽은 "–Cond't"
+- 제목 아래 설명 블록 한 곳: 첫 줄 18pt(요지, 핵심어만 Bold) + 불릿 16pt 개조식. Challenge 쪽은 "문제점 ② / 해결 방안"처럼 소제목 줄을 두고 불릿
+- 그림은 설명 블록 아래 넓게. 논문식 "그림 N." 캡션(12pt, 그림 Bold), 출처는 맨 아래 작은 APA 한 줄
+- 색: 남색 152437, 본문 36475D/506074, 강조 파랑 2E5C99, 연파랑 8FADD1, 회색 8A97A8, 연한 배경 F2F6FB
+
+### 그림(이미지) 스타일
+- 흰 배경, 검은 가는 선, 장식 최소. 범례·실험 경과 문구·괄호 남발 금지, 데이터셋 화자 이름(s1 등)·안경 같은 표기 빼기 → "사람 1~7"
+- 구조도(6번, 사용자 제작): 논문 블록도 — 명조(세리프) 글꼴, 검은 1pt 상자·화살표, 상자 위에 실사 이미지 + 점선 지시선, 하위 로직은 회색 음영 영역 + 마름모 판단 + 작은 파형 삽도
+- 그래프: 축 이름 간결(예 "깊이 = min EAR / EAR avg", "EAR_new"), y축 이름과 눈금 간격 넉넉히, 선 색은 서로 확실히 구분(보라 점선 / 초록 실선 등)
+- 점·사진 연결: 같은 색·도형(초록 ● 뜬 눈, 빨강 ■ 완전/깜빡임, 주황 ▲ 불완전, 회색 ◆ 기타), 사진 테두리도 같은 색, 꺾은선 연결 시 그래프를 가리지 않게
+- 패널 라벨 (a)(b)(c) Bold, 본문에서 (a)~(c)로 참조
+- 실사: 공개 데이터(Talking Face, GRID CC BY 4.0) 프레임 · 사용자 웹캠 녹화. 다른 사람 유튜브 영상은 수업 발표에만, 저장소 커밋 금지
+- 한 슬라이드용 합본은 슬라이드 본문 실제 크기(약 12.4 x 5.0 인치)로 그려 글자 크기 유지
+
+### 현재 구성 (r1, 15쪽)
+1 표지 · 2 CONTENTS · 3 01. Motivation · 4 Motivation –Cond't · 5 Goal & Contribution · 6 System Architecture(사용자 제작 블록도) · 7 Core Algorithm: EAR Depth · 8 Challenge ① Blink Bursts · 9 Challenge ② Per-person Closure(유지됨) · 10 Challenge ③ Real-world Use · 11 Comparison with CNN & SOTA(cnn_slide_combined.png) · 12 Demo(영상 3개) · 13 Limitations & Future Work · 14 감사합니다 · 15 References
