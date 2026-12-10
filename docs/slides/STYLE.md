@@ -93,3 +93,9 @@
 ### 현재 구성 (r1, 15쪽)
 1 표지 · 2 CONTENTS · 3 01. Motivation · 4 Motivation –Cond't · 5 Goal & Contribution · 6 System Architecture(사용자 제작 블록도) · 7 Core Algorithm: EAR Depth · 8 Challenge ① Blink Bursts · 9 Challenge ② Per-person Closure(유지됨) · 10 Challenge ③ Real-world Use · 11 Comparison with CNN & SOTA(cnn_slide_combined.png) · 12 Demo(영상 3개) · 13 Limitations & Future Work · 14 감사합니다 · 15 References
 - 12/10 r2: 4번 글자 규정을 3~13·15번에 적용(소제목 18pt 2E5C99 불릿 없음 / 본문 16pt tx1 85% 레벨2 불릿), 제목(0.43,0.3)·설명 블록(0.43,1.07) 위치 통일, 7번 depth_distribution_v2 · 9번 person_depth_v2 교체, 3번 캡션 한 줄. 스크립트 normalize_r1.py
+
+## 구현 슬라이드 (그림 + 코드 + 꺾은선, 12/10)
+- KickOff 덱 구성을 깜빡임 덱 스타일로 옮김: 제목 아래 "처리 흐름"(18pt 2E5C99) + 단계 줄(현재 단계만 굵게 2E5C99, 나머지 회색) + 요약 한 줄
+- 왼쪽 그림(번호 상자) · 캡션 · 번호 설명, 오른쪽 남색(152437) 코드 패널(Consolas 10pt, 주석 회청색)
+- 번호 색 1 4A90D9 / 2 E07B00 / 3 C0392B, 코드 강조 22% 투명 + 왼쪽 막대, 꺾은선은 패널 왼쪽 → 그림 대상 오른쪽 가운데 (그래프는 위쪽으로 돌아 내려감)
+- 생성: docs/figures/slides_ko/impl/build.py (r2 → r3, 슬라이드 8~10 삽입)
