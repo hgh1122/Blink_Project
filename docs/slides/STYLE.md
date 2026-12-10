@@ -92,3 +92,4 @@
 
 ### 현재 구성 (r1, 15쪽)
 1 표지 · 2 CONTENTS · 3 01. Motivation · 4 Motivation –Cond't · 5 Goal & Contribution · 6 System Architecture(사용자 제작 블록도) · 7 Core Algorithm: EAR Depth · 8 Challenge ① Blink Bursts · 9 Challenge ② Per-person Closure(유지됨) · 10 Challenge ③ Real-world Use · 11 Comparison with CNN & SOTA(cnn_slide_combined.png) · 12 Demo(영상 3개) · 13 Limitations & Future Work · 14 감사합니다 · 15 References
+- 12/10 r2: 4번 글자 규정을 3~13·15번에 적용(소제목 18pt 2E5C99 불릿 없음 / 본문 16pt tx1 85% 레벨2 불릿), 제목(0.43,0.3)·설명 블록(0.43,1.07) 위치 통일, 7번 depth_distribution_v2 · 9번 person_depth_v2 교체, 3번 캡션 한 줄. 스크립트 normalize_r1.py
