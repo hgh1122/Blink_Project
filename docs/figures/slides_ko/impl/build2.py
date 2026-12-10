@@ -142,7 +142,7 @@ def build(spec, layout, after_idx):
         else:
             tx0,ty0,tx1,ty1=tg                        # 그림 안 비율 좌표
             X0,Y0,X1,Y1=ix+tx0*iw,iy+ty0*ih,ix+tx1*iw,iy+ty1*ih
-        box(sl,X0,Y0,X1-X0,Y1-Y0,line=MC[k],lw=1.75,name=f'figure-target-{k+1}')
+        box(sl,X0,Y0,X1-X0,Y1-Y0,line=MC[k],lw=2.25 if tg[0]=='abs' else 1.75,name=f'figure-target-{k+1}')
         ex,ey=X1,(Y0+Y1)/2
         bx=PX+0.3
         gx=5.82+0.11*k
@@ -168,12 +168,24 @@ def build(spec, layout, after_idx):
 TX,TW=0.5,5.25
 ROWS=[('n','ear','state','min_ear','판정'),
       ('3191','0.267','OPEN','–','닫힘 기준 위'),
-      ('3192','0.061','OPEN→CLOSED','0.061','① < 0.229 → 닫힘 시작'),
+      ('3192','0.061','OPEN → CLOSED','0.061','① < 0.229 → 닫힘 시작'),
       ('3193','0.045','CLOSED','0.045','② 최솟값 갱신'),
       ('3194~97','0.075~0.222','CLOSED','0.045','아직 0.244 아래'),
-      ('3198','0.266','CLOSED→OPEN','0.045','③ > 0.244 → 1회 확정'),
+      ('3198','0.266','CLOSED → OPEN','0.045','③ > 0.244 → 1회 확정'),
       ('_finish','ratio = 0.045 / 0.305 = 0.15','','','④ < 0.35 → 완전')]
 RH=0.26; TROW={}
+def cell_border(c, color='000000', w=12700):
+    tcPr=c._tc.get_or_add_tcPr()
+    for tag in ('a:lnL','a:lnR','a:lnT','a:lnB'):
+        old=tcPr.find(qn(tag))
+        if old is not None: tcPr.remove(old)
+        ln=etree.SubElement(tcPr,qn(tag),w=str(w),cap='flat',cmpd='sng',algn='ctr')
+        sf=etree.SubElement(ln,qn('a:solidFill')); etree.SubElement(sf,qn('a:srgbClr'),val=color)
+        etree.SubElement(ln,qn('a:prstDash'),val='solid')
+    # 테두리는 채우기보다 앞에 와야 함 (스키마 순서)
+    fill=[e for e in tcPr if e.tag in (qn('a:solidFill'),qn('a:noFill'))]
+    for e in fill: tcPr.remove(e); tcPr.append(e)
+
 def trace_table(sl,cy):
     ty=cy+0.36
     gt=sl.shapes.add_table(len(ROWS),5,Inches(TX),Inches(ty),Inches(TW),Inches(RH*len(ROWS))); gt.name='trace-table'
@@ -181,24 +193,26 @@ def trace_table(sl,cy):
     tblPr=t._tbl.tblPr; sid=tblPr.find(qn('a:tableStyleId'))
     if sid is not None: tblPr.remove(sid)
     for a in ('firstRow','bandRow'): tblPr.set(a,'0')
-    for j,w in enumerate((0.68,0.98,1.08,0.72,1.79)): t.columns[j].width=Inches(w)
-    tint={2:0,3:1,5:2,6:3}
+    for j,w in enumerate((0.74,0.9,1.34,0.66,1.61)): t.columns[j].width=Inches(w)
+    last=len(ROWS)-1
     for i,row in enumerate(ROWS):
         t.rows[i].height=Inches(RH)
         for j,v in enumerate(row):
-            c=t.cell(i,j); c.margin_left=c.margin_right=Inches(0.04); c.margin_top=c.margin_bottom=0
+            c=t.cell(i,j); c.margin_left=c.margin_right=Inches(0.06); c.margin_top=c.margin_bottom=0
             c.vertical_anchor=MSO_ANCHOR.MIDDLE
-            c.fill.solid()
-            if i==0: c.fill.fore_color.rgb=RGBColor(0xE8,0xEE,0xF6)
-            elif i in tint:
-                m=MC[tint[i]]; c.fill.fore_color.rgb=RGBColor(*[int(255-(255-x)*0.16) for x in (m[0],m[1],m[2])])
-            else: c.fill.fore_color.rgb=RGBColor(255,255,255)
-            tf=c.text_frame; p=tf.paragraphs[0]; p.alignment=PP_ALIGN.LEFT if j==4 or (i==6 and j==1) else PP_ALIGN.CENTER
+            c.fill.solid(); c.fill.fore_color.rgb=RGBColor(0xE6,0xE6,0xE6) if i==0 else RGBColor(255,255,255)
+            cell_border(c)
+            p=c.text_frame.paragraphs[0]
+            p.alignment=PP_ALIGN.CENTER if i==0 or j in (1,2,3) and not (i==last and j==1) else PP_ALIGN.LEFT
             if v:
-                col=MC[tint[i]] if (j==4 and i in tint) else RGBColor(0x26,0x26,0x26)
-                run(p,v,10,col,bold=(i==0 or (j==4 and i in tint)),font='Consolas' if (j<4 and i>0) else 'Noto Sans KR')
-    t.cell(6,1).merge(t.cell(6,3))
+                r=run(p,v,10,RGBColor(0,0,0),bold=(i in (0,last)),font='Times New Roman')
+                r._r.get_or_add_rPr().find(qn('a:ea')).set('typeface','바탕')
+    t.cell(last,1).merge(t.cell(last,3))
     for i in range(len(ROWS)): TROW[i]=(TX,ty+RH*i,TX+TW,ty+RH*(i+1))
+    # 코드 번호별 색 테두리 (④ 는 build 에서 연결선 대상 상자로 그림)
+    for i,k in ((2,0),(3,1),(5,2)):
+        x0,y0,x1,y1=TROW[i]
+        box(sl,x0,y0,x1-x0,y1-y0,line=MC[k],lw=2.25,name=f'trace-row-{k+1}')
 
 z=json.load(open(D+'zoom.json'))
 def fr(x0,y0,x1,y1): return [x0/720,(y0-230)/578,x1/720,(y1-230)/578]
