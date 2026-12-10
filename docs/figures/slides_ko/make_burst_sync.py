@@ -1,15 +1,16 @@
-"""8번 영상: 왼쪽 GRID s1 원본 클립 + 오른쪽 EAR_new Before/After 그래프, 커서가 영상 시간에 맞춰 이동.
+"""8번 영상 (3번째 인자 vertical이면 위: 영상 / 아래: 그래프): 왼쪽 GRID s1 원본 클립 + 오른쪽 EAR_new Before/After 그래프, 커서가 영상 시간에 맞춰 이동.
 After 패널의 'n회' 표시는 커서가 그 깜빡임 끝을 지나갈 때 나타남. 0.25배속."""
 import sys, subprocess
 import numpy as np, cv2 as cv
 import matplotlib.pyplot as plt
 import make_slide_figs as M
 VID=sys.argv[1]; OUTMP4=sys.argv[2]
+VERT=len(sys.argv)>3 and sys.argv[3]=="vertical"
 base=M.base_of("s1"); e=np.load(M.CACHE/"s1_eval.npz")["bgin3a"]
 t=np.arange(len(e))/M.FPS; r=e/base; lo,hi=0.88,2.32
 cols=["#2E5C99","#6E93C6","#8FADD1"]
 ev4=[x for x in M.run(e,base,M.V4) if lo<=x["start"]/M.FPS<=hi]
-DPI=100; W,H=760,450
+DPI=100; W,H=(560,440) if VERT else (760,450)
 def background(n_show):
     fig,axes=plt.subplots(2,1,figsize=(W/DPI,H/DPI),dpi=DPI,sharex=True)
     for ax,title in ((axes[0],"Before"),(axes[1],"After")):
@@ -36,7 +37,7 @@ while True:
     ok,f=cap.read()
     if not ok: break
     fr.append(f)
-w=cv.VideoWriter('/tmp/sync.avi',cv.VideoWriter_fourcc(*'MJPG'),25,(560+W,450))
+w=cv.VideoWriter('/tmp/sync.avi',cv.VideoWriter_fourcc(*'MJPG'),25,(560,450+H) if VERT else (560+W,450))
 SLOW=4
 for i in range(22,59):
     vid=cv.resize(fr[i][20:245,40:320],(560,450),interpolation=cv.INTER_CUBIC)
@@ -51,6 +52,6 @@ for i in range(22,59):
         for a,(ya,yb) in zip(axes,ys):
             cv.line(img,(px,int(ya)),(px,int(yb)),(60,60,200),2,cv.LINE_AA)
             cv.circle(img,(px,int(yv(a,val))),6,(60,60,200),-1,cv.LINE_AA)
-        w.write(np.hstack([vid,img]))
+        w.write(np.vstack([vid,img]) if VERT else np.hstack([vid,img]))
 w.release()
 subprocess.run(['ffmpeg','-loglevel','error','-y','-i','/tmp/sync.avi','-c:v','libx264','-preset','veryfast','-crf','20','-pix_fmt','yuv420p','-movflags','+faststart',OUTMP4],check=True)
