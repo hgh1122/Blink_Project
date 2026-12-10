@@ -32,5 +32,5 @@ h=[Line2D([],[],color=CA,lw=2.4,ls=(0,(3,1.6)),label='사람별 자동 기준'),
    Line2D([],[],marker='o',ls='',color='#2E5C99',label='완전'),
    Line2D([],[],marker='^',ls='',color='#E07B00',markeredgecolor='black',label='불완전')]
 ax.legend(handles=h,loc='upper left',fontsize=10,frameon=False,ncol=2,bbox_to_anchor=(0,1.17))
-fig.tight_layout(); fig.subplots_adjust(bottom=0.27,left=0.24)
+fig.tight_layout(); fig.subplots_adjust(bottom=0.27,left=0.28)
 fig.savefig(M.OUT/'person_threshold_compare.png',dpi=200)
