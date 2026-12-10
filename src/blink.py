@@ -20,6 +20,7 @@ class BlinkDetector:
         self.k_open = k_open                        # 열림 복귀: EAR > 기준값 × 0.85
         self.buf = deque(maxlen=int(base_sec * fps))     # 최근 10초 EAR (원형 버퍼)
         self.warmup = int(warmup_sec * fps)              # 처음 3초는 판정 보류
+        self.max_close_sec = max_close_sec               # ★ fps 를 나중에 바꿀 때 다시 계산하려고 저장
         self.max_close = int(max_close_sec * fps)        # 0.5초 = 25fps 에서 12프레임
         self.min_speed = min_speed                  # ★ None 이면 속도 필터 끔 (v1/v2)
         self.fixed_base = fixed_base                # ★ None 이면 중앙값 기준값 (기존 방식)
@@ -106,6 +107,12 @@ class BlinkDetector:
             if ear > open_th:
                 self.state = "OPEN"
         return None
+
+    def set_fps(self, fps):
+        """★ 웹캠: 감지 중 실제 처리 속도가 처음 잰 값과 달라지면 프레임↔초 환산만 새로 맞춤
+        (닫힘 최대 길이, 닫힘 속도). 기준값 버퍼 길이는 그대로 둠"""
+        self.fps = fps
+        self.max_close = int(self.max_close_sec * fps)
 
     def _finish(self, end):
         """깜빡임 1회 확정 (start ~ end 프레임). 너무 느리면 버리고 None"""

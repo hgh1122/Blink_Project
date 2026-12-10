@@ -202,6 +202,8 @@ def main():
     n = 0                                           # 읽은 프레임 수
     k = 0                                           # 깜빡임 판정에 넣은 프레임 수 (BlinkDetector 프레임 번호)
     loop_t = deque(maxlen=30)                       # 최근 30프레임 시각 → 실제 루프 속도 (화면 그리기까지 포함)
+    run_t = deque(maxlen=150)                       # ★ 감지 중 최근 150프레임(약 5초) 시각 → 판정 fps 다시 맞추기용
+    n_refps = 0
     t0 = time.perf_counter()
     T = {"read": 0.0, "detect": 0.0, "draw": 0.0, "show": 0.0}   # 단계별 누적 시간 (끝날 때 평균 출력)
     while True:
@@ -239,6 +241,17 @@ def main():
             print(f"감지 시작 (실제 처리 {fps:.1f} fps 로 판정)")
             bd = BlinkDetector(fps, **BLINK_PARAMS)
         t_act = sess.t_act                          # 실제 감지 시간 (대기·일시정지 제외)
+        if live and sess.phase == "RUN":            # ★ 웹캠: 감지 중 실제 속도가 판정 fps 와 5% 넘게 다르면 다시 맞춤
+            run_t.append(loop_t[-1])
+            if len(run_t) == run_t.maxlen and bd.state == "OPEN":
+                f_now = (len(run_t) - 1) / (run_t[-1] - run_t[0])
+                if abs(f_now - bd.fps) / bd.fps > 0.05:
+                    bd.set_fps(f_now)
+                    n_refps += 1
+                    print(f"판정 fps 다시 맞춤: {f_now:.1f}")
+                run_t.clear()
+        elif not live or sess.phase != "RUN":
+            run_t.clear()
 
         ev = None
         avg = np.nan
