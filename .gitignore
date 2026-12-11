@@ -12,3 +12,4 @@ __pycache__/
 # 실행 결과물 (영상, 그래프)
 outputs/
 models/ext/
+submit/
